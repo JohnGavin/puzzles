@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Pearls and Bridges</title>
+    <style>
+      :root {
+        --bg: #f4f1ea;
+        --grid: #b9b2a3;
+        --ink: #1d1d1b;
+        --pearl-white: #fbfaf6;
+        --pearl-black: #1d1d1b;
+        --island: #e3dccb;
+        --bridge: #3a3a36;
+        --text: #1d1d1b;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #16181c;
+          --grid: #4a4f58;
+          --ink: #d9d6cc;
+          --pearl-white: #f0eee6;
+          --pearl-black: #0a0a0b;
+          --island: #2b3038;
+          --bridge: #c9c5b8;
+          --text: #d9d6cc;
+        }
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.4 system-ui, sans-serif;
+        overflow: hidden;
+        overscroll-behavior: none;
+      }
+      #board {
+        display: block;
+        width: 100vw;
+        height: 100vh;
+        height: 100dvh;
+        touch-action: none;
+      }
+      #readout {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: env(safe-area-inset-bottom, 0);
+        padding: 8px 12px;
+        font-variant-numeric: tabular-nums;
+        pointer-events: none;
+      }
+      #message {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        font-size: 18px;
+      }
+      #message[hidden] {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="board" aria-label="Puzzle board"></canvas>
+    <div id="readout" role="status">measuring...</div>
+    <div id="message" role="alert" hidden></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
