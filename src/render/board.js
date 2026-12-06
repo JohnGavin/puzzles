@@ -1,7 +1,9 @@
 // Three.js board renderer: orthographic camera, no tilt, render on demand only.
 import * as THREE from 'three';
 
-const MAX_DPR = 2;
+// Cap at 3 (was 2): on a 2.875x phone a cap of 2 upscaled the canvas and blurred the
+// island numbers (owner's phone test, #1). 3 covers current phones at native sharpness.
+const MAX_DPR = 3;
 
 export function readTheme(el = document.documentElement) {
   const css = getComputedStyle(el);
