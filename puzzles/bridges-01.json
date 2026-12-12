@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "genre": "bridges",
+  "width": 5,
+  "height": 5,
+  "islands": [
+    {"x": 0, "y": 0, "n": 3},
+    {"x": 4, "y": 0, "n": 2},
+    {"x": 0, "y": 2, "n": 4},
+    {"x": 2, "y": 2, "n": 1},
+    {"x": 4, "y": 4, "n": 2},
+    {"x": 0, "y": 4, "n": 2}
+  ],
+  "seed": 101,
+  "generator_version": "hand-1"
+}
