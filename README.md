@@ -32,7 +32,8 @@ The spike screen shows two numbers at the bottom: first-frame time (after module
 
 ## Layout
 
-- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js` so far).
+- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `format.js`, `bridges/rules.js`, `bridges/solver.js`).
+- `tools/`: `random_instance.mjs`, a seeded random Bridges instance maker for the solver cross-check.
 - `src/render/`: Three.js renderer.
 - `test/`: `node:test` tests.
 
