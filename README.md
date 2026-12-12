@@ -2,7 +2,7 @@
 
 A phone-first web prototype of two grid logic puzzles, **Pearls** (a single closed loop through marked cells; the Masyu rules) and **Bridges** (connect numbered islands; the Hashiwokakero rules), drawn with Three.js. Genre names appear only in docs; the UI says "Pearls" and "Bridges".
 
-The design is in [issue #1](https://github.com/JohnGavin/puzzles/issues/1). Status: milestone M0 (scaffold and render spike). No game logic yet.
+The design is in [issue #1](https://github.com/JohnGavin/puzzles/issues/1). Status: milestone M2 (Bridges is playable; Pearls is not built yet). Real-device acceptance is pending: see `docs/m2_device_checklist.md`.
 
 ## Run
 
@@ -26,13 +26,14 @@ npm run preview -- --host   # serves dist/ on your LAN
 
 Use a trusted LAN only. Never expose the dev server to a network: Vite dev servers have had file-read vulnerabilities.
 
-The spike screen shows two numbers at the bottom: first-frame time (after module start and after navigation) and `devicePixelRatio`. Reload a few times, note the "after navigation" figure, and check by eye that the island numbers (3 and 2) are crisp.
-
-**Decision rule (from issue #1):** keep Three.js if the first frame is under 1 s and the numbers are crisp; otherwise switch the renderer to SVG (the core does not change).
+Then work through `docs/m2_device_checklist.md` on a real phone. **Decision rule (from issue #1):** keep Three.js if the first frame is under 1 s and the numbers are crisp; otherwise switch the renderer to SVG (the core does not change).
 
 ## Layout
 
-- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `format.js`, `bridges/rules.js`, `bridges/solver.js`).
+- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `format.js`, `view.js`, `history.js`, `save.js`, `bridges/rules.js`, `bridges/solver.js`).
+- `src/input/`: `logic.js` (pure: pointer to grid, stroke machine, bridge cycling) and `wire.js` (browser-only Pointer Events).
+- `src/ui/`: `viewmodel.js` (pure: state to what the renderer draws, status text); the page itself is `index.html` and `src/main.js`.
+- `puzzles/`: authored Bridges puzzles as JSON, each proven unique by the solver.
 - `tools/`: `random_instance.mjs`, a seeded random Bridges instance maker for the solver cross-check.
 - `src/render/`: Three.js renderer.
 - `test/`: `node:test` tests.
