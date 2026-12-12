@@ -227,3 +227,10 @@ test('a duplicate down for the same pointer id changes nothing', () => {
   const b = strokeEvent(a.stroke, CROSS, [], down(1, 4, 2));
   assert.equal(b.stroke, a.stroke);
 });
+
+test('dragging off a previewed island clears the preview; lifting on empty space then reports none', () => {
+  const r = run(CROSS, [], [down(1, 0, 2), move(1, 4, 2), move(1, 3, 3.4), up(1, 3, 3.4)]);
+  assert.deepEqual(r.effects[1], { type: 'preview', from: 0, to: 1 });
+  assert.deepEqual(r.effects[2], { type: 'preview', from: 0, to: null });
+  assert.deepEqual(r.effects[3], { type: 'none' });
+});

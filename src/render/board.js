@@ -1,5 +1,8 @@
 // Three.js board renderer: orthographic camera, no tilt, render on demand only.
+// Browser-only (needs a canvas and WebGL); createBoard throws without WebGL and
+// the caller shows an HTML message.
 import * as THREE from 'three';
+import { viewMetrics } from '../core/view.js';
 
 // Cap at 3 (was 2): on a 2.875x phone a cap of 2 upscaled the canvas and blurred the
 // island numbers (owner's phone test, #1). 3 covers current phones at native sharpness.
@@ -17,6 +20,9 @@ export function readTheme(el = document.documentElement) {
     island: get('--island'),
     bridge: get('--bridge'),
     text: get('--text'),
+    bad: get('--bad'),
+    good: get('--good'),
+    accent: get('--accent'),
   };
 }
 
@@ -43,9 +49,16 @@ function numberTexture(text, color) {
   return tex;
 }
 
-// layout: { width, height, pearls: [{x,y,color:'white'|'black'}],
-//           islands: [{x,y,n}], bridges: [{from:{x,y}, to:{x,y}, count}] }
-export function createBoard(canvas, layout, onFirstFrame) {
+// view: {
+//   width, height,
+//   pearls: [{x, y, color: 'white'|'black'}],
+//   islands: [{x, y, n, state: 'ok'|'bad'}],
+//   bridges: [{from: {x, y}, to: {x, y}, count, bad}],
+//   solved: boolean,
+//   preview: {from: {x, y}, to: {x, y}} | null,   // drag in progress
+//   flash: [{from, to}] | null,                   // a refused move
+// }
+export function createBoard(canvas, initialView, onFirstFrame) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); // throws without WebGL
   renderer.setPixelRatio(cappedDpr());
 
@@ -53,18 +66,35 @@ export function createBoard(canvas, layout, onFirstFrame) {
   camera.position.set(0, 0, 10);
   camera.lookAt(0, 0, 0);
 
+  let view = initialView;
   let scene = null;
   let disposables = [];
   let theme = readTheme();
   let queued = false;
   let firstFrameDone = false;
+  const textures = new Map(); // `${n}|${color}` -> texture, rebuilt when the theme changes
 
-  const wx = (x) => x - (layout.width - 1) / 2;
-  const wy = (y) => (layout.height - 1) / 2 - y;
+  const wx = (x) => x - (view.width - 1) / 2;
+  const wy = (y) => (view.height - 1) / 2 - y;
 
   function track(obj) {
     disposables.push(obj);
     return obj;
+  }
+
+  function numberFor(n, color) {
+    const key = `${n}|${color}`;
+    let tex = textures.get(key);
+    if (!tex) {
+      tex = numberTexture(n, color);
+      textures.set(key, tex);
+    }
+    return tex;
+  }
+
+  function clearTextures() {
+    for (const t of textures.values()) t.dispose();
+    textures.clear();
   }
 
   function addBar(parent, x0, y0, x1, y1, thickness, color, z) {
@@ -77,6 +107,18 @@ export function createBoard(canvas, layout, onFirstFrame) {
     parent.add(m);
   }
 
+  function addBridge(s, b, color, thickness, z) {
+    const offsets = b.count === 2 ? [-0.07, 0.07] : [0];
+    const horizontal = b.from.y === b.to.y;
+    for (const o of offsets) {
+      const x0 = wx(b.from.x) + (horizontal ? 0 : o);
+      const x1 = wx(b.to.x) + (horizontal ? 0 : o);
+      const y0 = wy(b.from.y) + (horizontal ? o : 0);
+      const y1 = wy(b.to.y) + (horizontal ? o : 0);
+      addBar(s, x0, y0, x1, y1, thickness, color, z);
+    }
+  }
+
   function buildScene() {
     for (const d of disposables) d.dispose();
     disposables = [];
@@ -87,8 +129,8 @@ export function createBoard(canvas, layout, onFirstFrame) {
     sun.position.set(-3, 4, 8);
     s.add(sun);
 
-    const w = layout.width;
-    const h = layout.height;
+    const w = view.width;
+    const h = view.height;
     // Grid lines on cell boundaries.
     for (let i = 0; i <= w; i++) {
       const x = i - w / 2;
@@ -99,46 +141,44 @@ export function createBoard(canvas, layout, onFirstFrame) {
       addBar(s, -w / 2, y, w / 2, y, 0.03, theme.grid, 0);
     }
 
-    // Bridges under islands.
-    for (const b of layout.bridges) {
-      const offsets = b.count === 2 ? [-0.07, 0.07] : [0];
-      const horizontal = b.from.y === b.to.y;
-      for (const o of offsets) {
-        const x0 = wx(b.from.x) + (horizontal ? 0 : o);
-        const x1 = wx(b.to.x) + (horizontal ? 0 : o);
-        const y0 = wy(b.from.y) + (horizontal ? o : 0);
-        const y1 = wy(b.to.y) + (horizontal ? o : 0);
-        addBar(s, x0, y0, x1, y1, 0.07, theme.bridge, 0.2);
-      }
+    // Bridges under islands. Violations are drawn in the "bad" colour and a
+    // little thicker, so colour is not the only cue.
+    for (const b of view.bridges) {
+      addBridge(s, b, b.bad ? theme.bad : theme.bridge, b.bad ? 0.1 : 0.07, 0.2);
+    }
+    if (view.preview) addBridge(s, { ...view.preview, count: 1 }, theme.accent, 0.1, 0.22);
+    if (view.flash) {
+      for (const f of view.flash) addBridge(s, { ...f, count: 1 }, theme.bad, 0.14, 0.24);
     }
 
     // Islands: disc + outline ring + number.
-    for (const isl of layout.islands) {
+    for (const isl of view.islands) {
       const cx = wx(isl.x);
       const cy = wy(isl.y);
+      const ringColor = view.solved ? theme.good : isl.state === 'bad' ? theme.bad : theme.ink;
       const disc = new THREE.Mesh(
         track(new THREE.CircleGeometry(0.36, 48)),
         track(new THREE.MeshBasicMaterial({ color: theme.island })),
       );
       disc.position.set(cx, cy, 0.3);
       s.add(disc);
+      const inner = view.solved || isl.state === 'bad' ? 0.29 : 0.33;
       const ring = new THREE.Mesh(
-        track(new THREE.RingGeometry(0.33, 0.37, 48)),
-        track(new THREE.MeshBasicMaterial({ color: theme.ink })),
+        track(new THREE.RingGeometry(inner, 0.37, 48)),
+        track(new THREE.MeshBasicMaterial({ color: ringColor })),
       );
       ring.position.set(cx, cy, 0.31);
       s.add(ring);
-      const tex = track(numberTexture(isl.n, theme.text));
       const label = new THREE.Mesh(
         track(new THREE.PlaneGeometry(0.6, 0.6)),
-        track(new THREE.MeshBasicMaterial({ map: tex, transparent: true })),
+        track(new THREE.MeshBasicMaterial({ map: numberFor(isl.n, theme.text), transparent: true })),
       );
       label.position.set(cx, cy, 0.4);
       s.add(label);
     }
 
-    // Pearls: outline disc behind a lit sphere.
-    for (const p of layout.pearls) {
+    // Pearls (used by the later Pearls milestones): outline disc behind a lit sphere.
+    for (const p of view.pearls ?? []) {
       const cx = wx(p.x);
       const cy = wy(p.y);
       const outline = new THREE.Mesh(
@@ -149,11 +189,7 @@ export function createBoard(canvas, layout, onFirstFrame) {
       s.add(outline);
       const sphere = new THREE.Mesh(
         track(new THREE.SphereGeometry(0.27, 32, 24)),
-        track(
-          new THREE.MeshLambertMaterial({
-            color: p.color === 'white' ? theme.pearlWhite : theme.pearlBlack,
-          }),
-        ),
+        track(new THREE.MeshLambertMaterial({ color: p.color === 'white' ? theme.pearlWhite : theme.pearlBlack })),
       );
       sphere.position.set(cx, cy, 1);
       s.add(sphere);
@@ -161,20 +197,19 @@ export function createBoard(canvas, layout, onFirstFrame) {
     scene = s;
   }
 
+  function canvasSize() {
+    return { w: canvas.clientWidth || window.innerWidth, h: canvas.clientHeight || window.innerHeight };
+  }
+
   function fit() {
-    const cw = canvas.clientWidth || window.innerWidth;
-    const ch = canvas.clientHeight || window.innerHeight;
+    const { w: cw, h: ch } = canvasSize();
     renderer.setPixelRatio(cappedDpr());
     renderer.setSize(cw, ch, false);
-    const aspect = cw / ch;
-    const viewW = layout.width + 0.6;
-    const viewH = layout.height + 0.6;
-    const halfH = Math.max(viewH / 2, viewW / 2 / aspect);
-    const halfW = halfH * aspect;
-    camera.left = -halfW;
-    camera.right = halfW;
-    camera.top = halfH;
-    camera.bottom = -halfH;
+    const m = viewMetrics(view.width, view.height, cw, ch);
+    camera.left = -m.halfW;
+    camera.right = m.halfW;
+    camera.top = m.halfH;
+    camera.bottom = -m.halfH;
     camera.updateProjectionMatrix();
   }
 
@@ -197,6 +232,18 @@ export function createBoard(canvas, layout, onFirstFrame) {
     requestAnimationFrame(renderNow);
   }
 
+  function setView(next) {
+    view = next;
+    buildScene();
+    requestRender();
+  }
+
+  // Current canvas size in CSS pixels as view metrics (for the input layer).
+  function metrics() {
+    const { w, h } = canvasSize();
+    return viewMetrics(view.width, view.height, w, h);
+  }
+
   buildScene();
 
   window.addEventListener('resize', requestRender);
@@ -206,9 +253,10 @@ export function createBoard(canvas, layout, onFirstFrame) {
   canvas.addEventListener('webglcontextrestored', requestRender);
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     theme = readTheme();
+    clearTextures();
     buildScene();
     requestRender();
   });
 
-  return { requestRender };
+  return { requestRender, setView, metrics };
 }

@@ -124,6 +124,7 @@ export function bridgeAt(puzzle, bridges, gx, gy) {
 // grid coordinates (not needed for 'cancel'). Effects:
 //   {type: 'none'}
 //   {type: 'preview', from, to}      drag is over an island that may take a bridge
+//                                    (to is null: the drag left it, clear the preview)
 //   {type: 'cycle', a, b}            lift over the target island / tap on a bridge
 //   {type: 'refused', reason, ...}   lift over an island that may not take one
 //   {type: 'abandon'}                stroke dropped; nothing changed
@@ -179,7 +180,8 @@ export function strokeEvent(stroke, puzzle, bridges, ev) {
     if (target >= 0 && isEligible(puzzle, Math.min(stroke.from, target), Math.max(stroke.from, target))) {
       return { stroke: next, effect: { type: 'preview', from: stroke.from, to: target } };
     }
-    return { stroke: next, effect: NONE };
+    // Target changed to something that cannot take a bridge: clear any preview.
+    return { stroke: next, effect: { type: 'preview', from: stroke.from, to: null } };
   }
 
   if (type === 'up') {
