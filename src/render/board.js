@@ -1,5 +1,17 @@
 // Three.js board renderer: orthographic camera, no tilt, render on demand only.
+// Browser-only (needs a canvas and WebGL); createBoard throws without WebGL and
+// the caller shows an HTML message.
 import * as THREE from 'three';
+import {
+  viewMetrics,
+  bridgeSegments,
+  NUMBER_EM,
+  RING_OUTER,
+  RING_INNER,
+  CLEAR_PLAIN,
+  CLEAR_RING,
+  BRIDGE_OFFSET,
+} from '../core/view.js';
 
 // Cap at 3 (was 2): on a 2.875x phone a cap of 2 upscaled the canvas and blurred the
 // island numbers (owner's phone test, #1). 3 covers current phones at native sharpness.
@@ -17,6 +29,9 @@ export function readTheme(el = document.documentElement) {
     island: get('--island'),
     bridge: get('--bridge'),
     text: get('--text'),
+    bad: get('--bad'),
+    good: get('--good'),
+    accent: get('--accent'),
   };
 }
 
@@ -24,15 +39,15 @@ function cappedDpr() {
   return Math.min(window.devicePixelRatio || 1, MAX_DPR);
 }
 
-// Crisp text: draw at devicePixelRatio (capped) onto a canvas, use it as a texture.
-function numberTexture(text, color) {
-  const size = Math.round(128 * cappedDpr());
+// Crisp text: draw onto a canvas one cell wide in device pixels (so it is shown
+// 1:1), use it as a texture.
+function numberTexture(text, color, size) {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const g = c.getContext('2d');
   g.fillStyle = color;
-  g.font = `600 ${Math.round(size * 0.62)}px system-ui, sans-serif`;
+  g.font = `700 ${Math.round(size * NUMBER_EM)}px system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(String(text), size / 2, size / 2 + size * 0.04);
@@ -43,9 +58,16 @@ function numberTexture(text, color) {
   return tex;
 }
 
-// layout: { width, height, pearls: [{x,y,color:'white'|'black'}],
-//           islands: [{x,y,n}], bridges: [{from:{x,y}, to:{x,y}, count}] }
-export function createBoard(canvas, layout, onFirstFrame) {
+// view: {
+//   width, height, showGrid, showCircles,
+//   pearls: [{x, y, color: 'white'|'black'}],
+//   islands: [{x, y, n, state: 'ok'|'bad', tone: 'text'|'good'|'bad'}],
+//   bridges: [{from: {x, y}, to: {x, y}, count, bad}],
+//   solved: boolean,
+//   preview: {from: {x, y}, to: {x, y}} | null,   // drag in progress
+//   flash: [{from, to}] | null,                   // a refused move
+// }
+export function createBoard(canvas, initialView, onFirstFrame) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); // throws without WebGL
   renderer.setPixelRatio(cappedDpr());
 
@@ -53,18 +75,36 @@ export function createBoard(canvas, layout, onFirstFrame) {
   camera.position.set(0, 0, 10);
   camera.lookAt(0, 0, 0);
 
+  let view = initialView;
   let scene = null;
   let disposables = [];
   let theme = readTheme();
   let queued = false;
   let firstFrameDone = false;
+  const textures = new Map(); // `${n}|${color}` -> texture, rebuilt when theme or cell size changes
+  let texturePx = 0;
 
-  const wx = (x) => x - (layout.width - 1) / 2;
-  const wy = (y) => (layout.height - 1) / 2 - y;
+  const wx = (x) => x - (view.width - 1) / 2;
+  const wy = (y) => (view.height - 1) / 2 - y;
 
   function track(obj) {
     disposables.push(obj);
     return obj;
+  }
+
+  function numberFor(n, color) {
+    const key = `${n}|${color}`;
+    let tex = textures.get(key);
+    if (!tex) {
+      tex = numberTexture(n, color, texturePx);
+      textures.set(key, tex);
+    }
+    return tex;
+  }
+
+  function clearTextures() {
+    for (const t of textures.values()) t.dispose();
+    textures.clear();
   }
 
   function addBar(parent, x0, y0, x1, y1, thickness, color, z) {
@@ -77,7 +117,34 @@ export function createBoard(canvas, layout, onFirstFrame) {
     parent.add(m);
   }
 
+  // Bridges stop short of every number on their line.
+  function addBridge(s, b, color, thickness, z) {
+    const offsets = b.count === 2 ? [-BRIDGE_OFFSET, BRIDGE_OFFSET] : [0];
+    const horizontal = b.from.y === b.to.y;
+    const clear = view.showCircles ? CLEAR_RING : CLEAR_PLAIN;
+    for (const part of bridgeSegments(b.from, b.to, view.islands, clear)) {
+      for (const o of offsets) {
+        const x0 = wx(part.from.x) + (horizontal ? 0 : o);
+        const x1 = wx(part.to.x) + (horizontal ? 0 : o);
+        const y0 = wy(part.from.y) + (horizontal ? o : 0);
+        const y1 = wy(part.to.y) + (horizontal ? o : 0);
+        addBar(s, x0, y0, x1, y1, thickness, color, z);
+      }
+    }
+  }
+
+  // Device pixels per cell: the size a number texture is drawn at.
+  function cellPx() {
+    const { w, h } = canvasSize();
+    return Math.max(16, Math.round(viewMetrics(view.width, view.height, w, h).scale * cappedDpr()));
+  }
+
   function buildScene() {
+    const px = cellPx();
+    if (px !== texturePx) {
+      texturePx = px;
+      clearTextures();
+    }
     for (const d of disposables) d.dispose();
     disposables = [];
     const s = new THREE.Scene();
@@ -87,58 +154,63 @@ export function createBoard(canvas, layout, onFirstFrame) {
     sun.position.set(-3, 4, 8);
     s.add(sun);
 
-    const w = layout.width;
-    const h = layout.height;
+    const w = view.width;
+    const h = view.height;
     // Grid lines on cell boundaries.
-    for (let i = 0; i <= w; i++) {
-      const x = i - w / 2;
-      addBar(s, x, -h / 2, x, h / 2, 0.03, theme.grid, 0);
-    }
-    for (let j = 0; j <= h; j++) {
-      const y = j - h / 2;
-      addBar(s, -w / 2, y, w / 2, y, 0.03, theme.grid, 0);
-    }
-
-    // Bridges under islands.
-    for (const b of layout.bridges) {
-      const offsets = b.count === 2 ? [-0.07, 0.07] : [0];
-      const horizontal = b.from.y === b.to.y;
-      for (const o of offsets) {
-        const x0 = wx(b.from.x) + (horizontal ? 0 : o);
-        const x1 = wx(b.to.x) + (horizontal ? 0 : o);
-        const y0 = wy(b.from.y) + (horizontal ? o : 0);
-        const y1 = wy(b.to.y) + (horizontal ? o : 0);
-        addBar(s, x0, y0, x1, y1, 0.07, theme.bridge, 0.2);
+    if (view.showGrid) {
+      for (let i = 0; i <= w; i++) {
+        const x = i - w / 2;
+        addBar(s, x, -h / 2, x, h / 2, 0.03, theme.grid, 0);
+      }
+      for (let j = 0; j <= h; j++) {
+        const y = j - h / 2;
+        addBar(s, -w / 2, y, w / 2, y, 0.03, theme.grid, 0);
       }
     }
 
-    // Islands: disc + outline ring + number.
-    for (const isl of layout.islands) {
+    // Bridges under islands. Violations are drawn in the "bad" colour and a
+    // little thicker, so colour is not the only cue.
+    for (const b of view.bridges) {
+      addBridge(s, b, b.bad ? theme.bad : theme.bridge, b.bad ? 0.1 : 0.07, 0.2);
+    }
+    if (view.preview) addBridge(s, { ...view.preview, count: 1 }, theme.accent, 0.1, 0.22);
+    if (view.flash) {
+      for (const f of view.flash) addBridge(s, { ...f, count: 1 }, theme.bad, 0.14, 0.24);
+    }
+
+    // Islands: the number, with an optional disc and ring behind it.
+    for (const isl of view.islands) {
       const cx = wx(isl.x);
       const cy = wy(isl.y);
-      const disc = new THREE.Mesh(
-        track(new THREE.CircleGeometry(0.36, 48)),
-        track(new THREE.MeshBasicMaterial({ color: theme.island })),
-      );
-      disc.position.set(cx, cy, 0.3);
-      s.add(disc);
-      const ring = new THREE.Mesh(
-        track(new THREE.RingGeometry(0.33, 0.37, 48)),
-        track(new THREE.MeshBasicMaterial({ color: theme.ink })),
-      );
-      ring.position.set(cx, cy, 0.31);
-      s.add(ring);
-      const tex = track(numberTexture(isl.n, theme.text));
+      const toneColor = isl.tone === 'bad' ? theme.bad : isl.tone === 'good' ? theme.good : theme.text;
+      if (view.showCircles) {
+        const disc = new THREE.Mesh(
+          track(new THREE.CircleGeometry(RING_OUTER - 0.01, 48)),
+          track(new THREE.MeshBasicMaterial({ color: theme.island })),
+        );
+        disc.position.set(cx, cy, 0.3);
+        s.add(disc);
+        const inner = isl.tone === 'text' ? RING_INNER : RING_INNER - 0.02;
+        const ring = new THREE.Mesh(
+          track(new THREE.RingGeometry(inner, RING_OUTER, 48)),
+          track(new THREE.MeshBasicMaterial({ color: isl.tone === 'text' ? theme.ink : toneColor })),
+        );
+        ring.position.set(cx, cy, 0.31);
+        s.add(ring);
+      } else if (isl.tone === 'bad') {
+        // Underline, so that colour is not the only sign of a wrong island.
+        addBar(s, cx - 0.2, cy - 0.375, cx + 0.2, cy - 0.375, 0.045, theme.bad, 0.35);
+      }
       const label = new THREE.Mesh(
-        track(new THREE.PlaneGeometry(0.6, 0.6)),
-        track(new THREE.MeshBasicMaterial({ map: tex, transparent: true })),
+        track(new THREE.PlaneGeometry(1, 1)),
+        track(new THREE.MeshBasicMaterial({ map: numberFor(isl.n, toneColor), transparent: true })),
       );
       label.position.set(cx, cy, 0.4);
       s.add(label);
     }
 
-    // Pearls: outline disc behind a lit sphere.
-    for (const p of layout.pearls) {
+    // Pearls (used by the later Pearls milestones): outline disc behind a lit sphere.
+    for (const p of view.pearls ?? []) {
       const cx = wx(p.x);
       const cy = wy(p.y);
       const outline = new THREE.Mesh(
@@ -149,11 +221,7 @@ export function createBoard(canvas, layout, onFirstFrame) {
       s.add(outline);
       const sphere = new THREE.Mesh(
         track(new THREE.SphereGeometry(0.27, 32, 24)),
-        track(
-          new THREE.MeshLambertMaterial({
-            color: p.color === 'white' ? theme.pearlWhite : theme.pearlBlack,
-          }),
-        ),
+        track(new THREE.MeshLambertMaterial({ color: p.color === 'white' ? theme.pearlWhite : theme.pearlBlack })),
       );
       sphere.position.set(cx, cy, 1);
       s.add(sphere);
@@ -161,20 +229,19 @@ export function createBoard(canvas, layout, onFirstFrame) {
     scene = s;
   }
 
+  function canvasSize() {
+    return { w: canvas.clientWidth || window.innerWidth, h: canvas.clientHeight || window.innerHeight };
+  }
+
   function fit() {
-    const cw = canvas.clientWidth || window.innerWidth;
-    const ch = canvas.clientHeight || window.innerHeight;
+    const { w: cw, h: ch } = canvasSize();
     renderer.setPixelRatio(cappedDpr());
     renderer.setSize(cw, ch, false);
-    const aspect = cw / ch;
-    const viewW = layout.width + 0.6;
-    const viewH = layout.height + 0.6;
-    const halfH = Math.max(viewH / 2, viewW / 2 / aspect);
-    const halfW = halfH * aspect;
-    camera.left = -halfW;
-    camera.right = halfW;
-    camera.top = halfH;
-    camera.bottom = -halfH;
+    const m = viewMetrics(view.width, view.height, cw, ch);
+    camera.left = -m.halfW;
+    camera.right = m.halfW;
+    camera.top = m.halfH;
+    camera.bottom = -m.halfH;
     camera.updateProjectionMatrix();
   }
 
@@ -182,6 +249,7 @@ export function createBoard(canvas, layout, onFirstFrame) {
     queued = false;
     if (document.visibilityState === 'hidden') return;
     fit();
+    if (cellPx() !== texturePx) buildScene(); // rotation or resize
     renderer.render(scene, camera);
     if (!firstFrameDone) {
       firstFrameDone = true;
@@ -197,6 +265,18 @@ export function createBoard(canvas, layout, onFirstFrame) {
     requestAnimationFrame(renderNow);
   }
 
+  function setView(next) {
+    view = next;
+    buildScene();
+    requestRender();
+  }
+
+  // Current canvas size in CSS pixels as view metrics (for the input layer).
+  function metrics() {
+    const { w, h } = canvasSize();
+    return viewMetrics(view.width, view.height, w, h);
+  }
+
   buildScene();
 
   window.addEventListener('resize', requestRender);
@@ -206,9 +286,10 @@ export function createBoard(canvas, layout, onFirstFrame) {
   canvas.addEventListener('webglcontextrestored', requestRender);
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     theme = readTheme();
+    clearTextures();
     buildScene();
     requestRender();
   });
 
-  return { requestRender };
+  return { requestRender, setView, metrics };
 }

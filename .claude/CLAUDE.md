@@ -8,7 +8,7 @@ Global config: `~/.claude/CLAUDE.md` (loaded first, all rules apply unless overr
 |-------|-------|
 | Package name | `puzzles` |
 | Primary domain | Mobile-first grid logic puzzles (Pearls, Bridges), Three.js + HTML |
-| Stage | Prototype (M0 scaffold) |
+| Stage | Prototype (M2 Bridges play; device acceptance pending) |
 | Environment | research |
 | Targets pipeline | none — JavaScript web prototype, no R |
 | Nix shell | `shell.nix` (pins Node): `nix-shell <abs path>/shell.nix --run "npm test"` |

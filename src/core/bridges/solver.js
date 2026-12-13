@@ -27,17 +27,12 @@ function indeterminate(reason, nodes = 0) {
   return { count: null, status: 'indeterminate', nodes, reason };
 }
 
-export function solve(puzzle, options = {}) {
-  const nodeBudget = options.nodeBudget === undefined ? DEFAULT_NODE_BUDGET : options.nodeBudget;
-  if (!Number.isInteger(nodeBudget) || nodeBudget < 1) {
-    throw new RangeError('nodeBudget must be a positive integer');
-  }
-  // Test-only: lets a test build a solver that stops early and prove the
-  // agreement test notices. Real callers leave it alone.
-  const solutionLimit = options._solutionLimit === undefined ? 2 : options._solutionLimit;
-
-  if (validate(puzzle).length > 0) return indeterminate('invalid-puzzle');
-
+// The deduction steps, shared by solve() and the difficulty grader. The puzzle
+// must already be valid. A domain array `dom` has one bit mask per pair.
+//   local(dom)     island counting plus no-crossing, to a fixpoint; narrows dom
+//                  in place; false = contradiction
+//   connected(dom) read-only: false when the islands can no longer form one group
+export function createModel(puzzle) {
   const { islands } = puzzle;
   const N = islands.length;
   const pairs = eligiblePairs(puzzle);
@@ -88,7 +83,7 @@ export function solve(puzzle, options = {}) {
   }
 
   // Returns false when the domains cannot lead to a solution.
-  function propagate(dom) {
+  function local(dom) {
     let changed = true;
     while (changed) {
       changed = false;
@@ -131,6 +126,10 @@ export function solve(puzzle, options = {}) {
         }
       }
     }
+    return true;
+  }
+
+  function connected(dom) {
     // Everything must still be able to join into one group.
     const reach = components(dom, false);
     const root = reach.find(0);
@@ -150,6 +149,23 @@ export function solve(puzzle, options = {}) {
     return true;
   }
 
+  return { pairs, local, connected };
+}
+
+export function solve(puzzle, options = {}) {
+  const nodeBudget = options.nodeBudget === undefined ? DEFAULT_NODE_BUDGET : options.nodeBudget;
+  if (!Number.isInteger(nodeBudget) || nodeBudget < 1) {
+    throw new RangeError('nodeBudget must be a positive integer');
+  }
+  // Test-only: lets a test build a solver that stops early and prove the
+  // agreement test notices. Real callers leave it alone.
+  const solutionLimit = options._solutionLimit === undefined ? 2 : options._solutionLimit;
+
+  if (validate(puzzle).length > 0) return indeterminate('invalid-puzzle');
+
+  const { pairs, local, connected } = createModel(puzzle);
+  const P = pairs.length;
+
   let nodes = 0;
   let found = 0;
   let first = null;
@@ -161,7 +177,7 @@ export function solve(puzzle, options = {}) {
       aborted = true;
       return;
     }
-    if (!propagate(dom)) return;
+    if (!local(dom) || !connected(dom)) return;
     let pick = -1;
     let best = 4;
     for (let p = 0; p < P; p++) {

@@ -2,7 +2,7 @@
 
 A phone-first web prototype of two grid logic puzzles, **Pearls** (a single closed loop through marked cells; the Masyu rules) and **Bridges** (connect numbered islands; the Hashiwokakero rules), drawn with Three.js. Genre names appear only in docs; the UI says "Pearls" and "Bridges".
 
-The design is in [issue #1](https://github.com/JohnGavin/puzzles/issues/1). Status: milestone M0 (scaffold and render spike). No game logic yet.
+The design is in [issue #1](https://github.com/JohnGavin/puzzles/issues/1). Status: milestone M2 (Bridges is playable, with puzzles generated on the device at 5x5, 7x7, 9x9 and 11x11, easy, medium and hard; Pearls is not built yet). Real-device acceptance is pending: see `docs/m2_device_checklist.md`.
 
 ## Run
 
@@ -26,13 +26,23 @@ npm run preview -- --host   # serves dist/ on your LAN
 
 Use a trusted LAN only. Never expose the dev server to a network: Vite dev servers have had file-read vulnerabilities.
 
-The spike screen shows two numbers at the bottom: first-frame time (after module start and after navigation) and `devicePixelRatio`. Reload a few times, note the "after navigation" figure, and check by eye that the island numbers (3 and 2) are crisp.
+Then work through `docs/m2_device_checklist.md` on a real phone. **Decision rule (from issue #1):** keep Three.js if the first frame is under 1 s and the numbers are crisp; otherwise switch the renderer to SVG (the core does not change).
 
-**Decision rule (from issue #1):** keep Three.js if the first frame is under 1 s and the numbers are crisp; otherwise switch the renderer to SVG (the core does not change).
+## Difficulty
+
+Defined in one place, `src/core/bridges/difficulty.js`, by the strongest reasoning a puzzle needs:
+
+- **Easy:** counting only (each number against what its neighbours can take, plus no crossings).
+- **Medium:** also ruling out a choice that would at once split the islands into groups that can never join.
+- **Hard:** also supposing a choice, following it through, and finding a contradiction.
+
+Every puzzle comes from our own seeded generator and is kept only when the solver decides it has exactly one solution.
 
 ## Layout
 
-- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `format.js`, `bridges/rules.js`, `bridges/solver.js`).
+- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `format.js`, `view.js`, `history.js`, `save.js`, `rng.js`, `bridges/rules.js`, `bridges/solver.js`, `bridges/difficulty.js`, `bridges/generator.js`).
+- `src/input/`: `logic.js` (pure: pointer to grid, stroke machine, bridge cycling) and `wire.js` (browser-only Pointer Events).
+- `src/ui/`: `viewmodel.js` (pure: state to what the renderer draws, status text) and `session.js` (pure: which puzzle each level is on); the page itself is `index.html` and `src/main.js`.
 - `tools/`: `random_instance.mjs`, a seeded random Bridges instance maker for the solver cross-check.
 - `src/render/`: Three.js renderer.
 - `test/`: `node:test` tests.
