@@ -69,6 +69,24 @@
         display: flex;
         gap: 6px;
         align-items: center;
+        min-height: 44px;
+      }
+      .toggles {
+        display: flex;
+        gap: 16px;
+      }
+      input[type='checkbox'] {
+        width: 22px;
+        height: 22px;
+        accent-color: var(--accent);
+      }
+      .bar.actions {
+        padding-top: 0;
+        gap: 6px;
+      }
+      .actions button {
+        flex: 1;
+        padding: 0 6px;
       }
       select,
       button {
@@ -131,10 +149,18 @@
     <main>
       <h1>Bridges</h1>
       <div class="bar">
-        <label>Puzzle <select id="picker" aria-label="Choose a puzzle"></select></label>
+        <label>Size <select id="size"></select></label>
+        <label>Level <select id="level"></select></label>
+        <span class="toggles">
+          <label><input id="grid" type="checkbox" /> Grid lines</label>
+          <label><input id="circles" type="checkbox" /> Circles</label>
+        </span>
+      </div>
+      <div class="bar actions">
         <button id="undo" type="button">Undo</button>
         <button id="redo" type="button">Redo</button>
-        <button id="reset" type="button">Reset</button>
+        <button id="clear" type="button" title="Empty this board (Undo brings it back)">Clear</button>
+        <button id="reset" type="button" title="A new puzzle at this size and level">Reset</button>
         <button id="check" type="button">Check</button>
       </div>
       <canvas id="board" role="img" aria-label="Puzzle board"></canvas>

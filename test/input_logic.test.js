@@ -234,3 +234,25 @@ test('dragging off a previewed island clears the preview; lifting on empty space
   assert.deepEqual(r.effects[2], { type: 'preview', from: 0, to: null });
   assert.deepEqual(r.effects[3], { type: 'none' });
 });
+
+// ---- sizes and reach -------------------------------------------------------
+test('islandAt reaches beyond the cell, and the nearer of two diagonal islands wins', () => {
+  assert.equal(islandAt(DIAG, 0.7, 0), 0);
+  assert.equal(islandAt(DIAG, 0, 0.9), -1);
+  const close = P(3, 3, [[0, 0, 1], [1, 1, 1]]);
+  assert.equal(islandAt(close, 0.45, 0.45), 0);
+  assert.equal(islandAt(close, 0.55, 0.55), 1);
+});
+
+test('outside an island cell an existing bridge beats the wider reach', () => {
+  const br = [{ a: 0, b: 1, count: 1 }];
+  const down = (x, bridges) => strokeEvent(initialStroke, CROSS, bridges, { type: 'down', id: 1, x, y: 2 }).stroke.phase;
+  assert.equal(down(0.65, br), 'tapping');
+  assert.equal(down(0.65, []), 'drawing');
+  assert.equal(down(0.4, br), 'drawing');
+});
+
+test('11x11 on a 390 px screen: cell size is above 33 CSS px', () => {
+  const m = viewMetrics(11, 11, 390, 390);
+  assert.ok(cellSize(m) > 33 && cellSize(m) < 44, `cell ${cellSize(m)}`);
+});

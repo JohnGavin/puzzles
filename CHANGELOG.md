@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### M2: owner's feedback on the board (#1)
+
+- Grid lines and the circles round numbers are optional, each off by default and remembered. State (solved, wrong, refused) shows in the number's colour, with an underline on a wrong number when circles are off. Bridges stop short of the numbers.
+- Numbers about 2.15 times bigger: font size 0.8 of a cell (was 0.37).
+- Board sizes 5, 7, 9 and 11; easy, medium and hard (`src/core/bridges/difficulty.js`).
+- Own seeded generator (`src/core/bridges/generator.js`), each puzzle proven to have one solution. On-device generation was a non-goal in issue #1, brought forward at the owner's request.
+- Reset now loads a different puzzle; the new Clear button empties the board (undoable). Each level resumes its own puzzle and bridges. Saved data is version 2; version 1 data is ignored.
+- Larger island hit area (0.75 of a cell from the centre).
+- Removed the four hand-made puzzles and their test.
+
 ### M2: Bridges play (#1)
 
 - `src/core/history.js` (undo/redo) and `src/core/save.js` (save text keyed by puzzle id and format version; corrupt or wrong-version data is rejected without throwing).

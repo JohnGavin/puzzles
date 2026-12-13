@@ -50,3 +50,21 @@ test('preview and flash are mapped to island positions; refusal text has a fallb
   assert.match(refusalText('crossing'), /cross/);
   assert.match(refusalText('???'), /not allowed/);
 });
+
+test('number tone carries solved, wrong and refused with circles off', () => {
+  const solved = [{ a: 0, b: 1, count: 2 }];
+  const ok = buildView(PAIR2, solved, check(PAIR2, solved));
+  assert.equal(ok.showCircles, false);
+  assert.equal(ok.showGrid, false);
+  assert.deepEqual(ok.islands.map((i) => i.tone), ['good', 'good']);
+
+  const puzzle = P(3, 1, [[0, 0, 1], [2, 0, 3]]);
+  const bad = buildView(puzzle, solved, check(puzzle, solved));
+  assert.deepEqual(bad.islands.map((i) => i.tone), ['bad', 'text']);
+
+  const flash = [{ a: 0, b: 1 }];
+  const refused = buildView(PAIR2, [], check(PAIR2, []), { flash, showGrid: true, showCircles: true });
+  assert.deepEqual(refused.islands.map((i) => i.tone), ['bad', 'bad']);
+  assert.equal(refused.showGrid, true);
+  assert.equal(refused.showCircles, true);
+});

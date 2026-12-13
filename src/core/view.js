@@ -8,6 +8,39 @@
 
 export const MARGIN = 0.6;
 
+// Drawing sizes, in cells.
+export const NUMBER_EM = 0.8; // font size of an island number
+export const RING_OUTER = 0.45; // optional circle round a number
+export const RING_INNER = 0.41; // inner edge when the ring is thin
+export const CLEAR_PLAIN = 0.4; // bridges stop this far from a bare number's centre
+export const CLEAR_RING = RING_OUTER; // ... and at the circle's edge with circles on
+export const BRIDGE_OFFSET = 0.09; // half the spacing of a double bridge
+
+// The drawable parts of the straight line from `from` to `to` (grid points):
+// everything further than `clear` from any island the line runs through,
+// including its two ends. Returns [{from: {x, y}, to: {x, y}}].
+export function bridgeSegments(from, to, islands, clear) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  if (length === 0) return [];
+  const ux = (to.x - from.x) / length;
+  const uy = (to.y - from.y) / length;
+  const stops = [0, length];
+  for (const i of islands) {
+    const along = (i.x - from.x) * ux + (i.y - from.y) * uy;
+    const across = Math.abs((i.x - from.x) * uy - (i.y - from.y) * ux);
+    if (across < 1e-9 && along > 1e-9 && along < length - 1e-9) stops.push(along);
+  }
+  stops.sort((a, b) => a - b);
+  const point = (t) => ({ x: from.x + t * ux, y: from.y + t * uy });
+  const out = [];
+  for (let k = 1; k < stops.length; k++) {
+    const start = stops[k - 1] + clear;
+    const end = stops[k] - clear;
+    if (end - start > 1e-9) out.push({ from: point(start), to: point(end) });
+  }
+  return out;
+}
+
 // width, height: grid size in cells. cssW, cssH: canvas size in CSS pixels.
 export function viewMetrics(width, height, cssW, cssH) {
   if (!(cssW > 0) || !(cssH > 0) || !(width > 0) || !(height > 0)) {

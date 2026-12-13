@@ -10,15 +10,27 @@ export function buildView(puzzle, bridges, result, extras = {}) {
   const badIslands = new Set(fatal.flatMap((v) => v.islands));
   const badBridges = new Set(fatal.flatMap((v) => v.bridges.map((b) => pairKey(b.a, b.b))));
   const pos = (i) => ({ x: puzzle.islands[i].x, y: puzzle.islands[i].y });
+  const flashed = new Set((extras.flash ?? []).flatMap((f) => [f.a, f.b]));
+  const solved = result.status === 'solved';
+  // The number's colour carries the state, so it shows with circles off too.
+  const tone = (i) => (badIslands.has(i) || flashed.has(i) ? 'bad' : solved ? 'good' : 'text');
   return {
     width: puzzle.width,
     height: puzzle.height,
+    showGrid: extras.showGrid === true,
+    showCircles: extras.showCircles === true,
     pearls: [],
-    islands: puzzle.islands.map((isl, i) => ({ x: isl.x, y: isl.y, n: isl.n, state: badIslands.has(i) ? 'bad' : 'ok' })),
+    islands: puzzle.islands.map((isl, i) => ({
+      x: isl.x,
+      y: isl.y,
+      n: isl.n,
+      state: badIslands.has(i) ? 'bad' : 'ok',
+      tone: tone(i),
+    })),
     bridges: bridges
       .filter((b) => b.count > 0)
       .map((b) => ({ from: pos(b.a), to: pos(b.b), count: b.count, bad: badBridges.has(pairKey(b.a, b.b)) })),
-    solved: result.status === 'solved',
+    solved,
     preview: extras.preview ? { from: pos(extras.preview.from), to: pos(extras.preview.to) } : null,
     flash: extras.flash ? extras.flash.map((f) => ({ from: pos(f.a), to: pos(f.b) })) : null,
   };

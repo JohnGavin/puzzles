@@ -11,11 +11,23 @@ import { canonicalBridges } from '../core/save.js';
 
 export const BRIDGE_HIT = 0.3; // how far (in cells) from a bridge line still counts as on it
 
-// The island whose cell contains the point, or -1.
+// How far (in cells) from an island's centre still hits it. Islands are never in
+// orthogonally neighbouring cells, so this can exceed half a cell; between
+// diagonal neighbours the nearer one wins.
+export const ISLAND_REACH = 0.75;
+
+// The nearest island within reach of the point, or -1.
 export function islandAt(puzzle, gx, gy) {
-  const cx = Math.round(gx);
-  const cy = Math.round(gy);
-  return puzzle.islands.findIndex((i) => i.x === cx && i.y === cy);
+  let best = -1;
+  let bestDist = ISLAND_REACH;
+  puzzle.islands.forEach((island, i) => {
+    const d = Math.hypot(gx - island.x, gy - island.y);
+    if (d <= bestDist) {
+      best = i;
+      bestDist = d;
+    }
+  });
+  return best;
 }
 
 function countOf(bridges, a, b) {
@@ -152,10 +164,13 @@ export function strokeEvent(stroke, puzzle, bridges, ev) {
       };
     }
     const island = islandAt(puzzle, ev.x, ev.y);
-    if (island >= 0) {
+    const bridge = bridgeAt(puzzle, bridges, ev.x, ev.y);
+    // The island's own cell always wins; beyond it, an existing bridge does.
+    const inCell =
+      island >= 0 && Math.max(Math.abs(ev.x - puzzle.islands[island].x), Math.abs(ev.y - puzzle.islands[island].y)) <= 0.5;
+    if (island >= 0 && (inCell || !bridge)) {
       return { stroke: { ...initialStroke, phase: 'drawing', active, primary: id, from: island }, effect: NONE };
     }
-    const bridge = bridgeAt(puzzle, bridges, ev.x, ev.y);
     if (bridge) {
       return { stroke: { ...initialStroke, phase: 'tapping', active, primary: id, bridge }, effect: NONE };
     }
