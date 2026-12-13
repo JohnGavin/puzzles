@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### M3: Pearls core (#1)
+
+- `src/core/topology.js`: the board as a graph (`nodes`, `neighbours`, `edgeBetween`, `isStraight`). Pearls rules, solver and grader see only this, never coordinates.
+- `src/core/pearls/format.js`, `rules.js` (M-R1..M-R4), `solver.js` (node budget only; `indeterminate` when it runs out; reports search nodes and depth) and `difficulty.js` (reasoning tiers 1-4).
+- `src/core/format_common.js`: helpers shared with the Bridges format.
+- Tests: fixtures and one mutant per rule; brute-force cross-check (all simple cycles) on 600 seeded boards and every 3x3 pearl layout; a fake topology and renamed node ids.
+- `tools/random_instance.mjs` also makes Pearls instances; `tools/measure_pearls.mjs` measures the solver up to 11x11.
+
 ### M2: owner's feedback on the board (#1)
 
 - Grid lines and the circles round numbers are optional, each off by default and remembered. State (solved, wrong, refused) shows in the number's colour, with an underline on a wrong number when circles are off. Bridges stop short of the numbers.
