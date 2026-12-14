@@ -10,9 +10,25 @@
 //      the other choice if they lead to a contradiction (one step)
 //   4  deeper search: supposition inside supposition
 // All deductions are sound, so tiers 1 to 3 also imply a single solution.
+// Tier 4 is only "the deductions got stuck": such a board may have one solution,
+// many or none, so difficultyLabel() asks the solver before naming it.
 
-import { createModel, OPEN, LINE, NONE } from './solver.js';
+import { createModel, solve, OPEN, LINE, NONE } from './solver.js';
 import { topologyFor } from '../topology.js';
+
+// The one mapping from tier to the name a player sees. "expert" is a category of
+// its own, above the easy/medium/hard scale.
+export const TIER_LABELS = Object.freeze({ 1: 'easy', 2: 'medium', 3: 'hard', 4: 'expert' });
+
+// Returns the label of a puzzle with exactly one solution, else null (no
+// solution, many, or the node budget ran out before that was decided).
+// `puzzle` must be valid. Options: {topology, nodeBudget}, as for solve().
+export function difficultyLabel(puzzle, options = {}) {
+  const tier = reasoningTier(puzzle, options.topology);
+  if (tier === null) return null;
+  if (tier === 4 && solve(puzzle, options).count !== 1) return null;
+  return TIER_LABELS[tier];
+}
 
 // Returns 1, 2, 3 or 4, or null when the deductions show there is no solution.
 // `puzzle` must be valid (see format.validate).

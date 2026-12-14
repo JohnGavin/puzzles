@@ -12,9 +12,9 @@ export function problem(code, path, message) {
   return { code, path, message };
 }
 
-export function checkSize(out, value, key) {
-  if (!Number.isInteger(value) || value < 1 || value > MAX_SIZE) {
-    out.push(problem('size', key, `${key} must be an integer from 1 to ${MAX_SIZE}`));
+export function checkSize(out, value, key, max = MAX_SIZE) {
+  if (!Number.isInteger(value) || value < 1 || value > max) {
+    out.push(problem('size', key, `${key} must be an integer from 1 to ${max}`));
     return false;
   }
   return true;

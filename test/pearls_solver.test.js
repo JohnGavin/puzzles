@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { solve } from '../src/core/pearls/solver.js';
 import { check } from '../src/core/pearls/rules.js';
-import { reasoningTier } from '../src/core/pearls/difficulty.js';
+import { reasoningTier, difficultyLabel, TIER_LABELS } from '../src/core/pearls/difficulty.js';
+import { squareTopology } from '../src/core/topology.js';
 import { randomPearlsInstance } from '../tools/random_instance.mjs';
 import { puzzleOf } from './helpers/pearls_fixtures.js';
 
@@ -91,6 +92,58 @@ test('reasoning tier: local, whole board, what-if, stuck, and no solution', () =
   assert.equal(reasoningTier(BRANCHY), 3);
   assert.equal(reasoningTier(TWO_SOLUTIONS), 4);
   assert.equal(reasoningTier(NONE), null);
+});
+
+test('two loops that the local rules settle completely get no tier', () => {
+  const ring = (x0) => [[x0, 0, 'b'], [x0 + 2, 0, 'b'], [x0, 2, 'b'], [x0 + 2, 2, 'b']];
+  assert.equal(reasoningTier(puzzleOf(7, 3, [...ring(0), ...ring(4)])), null);
+});
+
+// Witness boards from a seeded search: each changes its answer when one rule is
+// taken out of the solver.
+test('pinned tier: the dead-end rule keeps this board at tier 2', () => {
+  assert.equal(reasoningTier(puzzleOf(5, 3, [[1, 2, 'w'], [2, 0, 'b']])), 2);
+});
+
+test('pinned tiers: the connectivity check decides these boards', () => {
+  assert.equal(reasoningTier(puzzleOf(3, 7, [[0, 4, 'w'], [2, 5, 'w'], [2, 2, 'b']])), 3);
+  assert.equal(reasoningTier(puzzleOf(7, 3, [[1, 0, 'w'], [5, 1, 'w'], [3, 0, 'b']])), null);
+  // This one needs the "every pearl in one part" half on its own.
+  assert.equal(reasoningTier(puzzleOf(7, 3, [[4, 2, 'b'], [2, 1, 'w'], [1, 1, 'w']])), 3);
+});
+
+// Tier 4 with one solution, and with none.
+const EXPERT = puzzleOf(5, 5, [[2, 0, 'w'], [1, 1, 'w'], [3, 2, 'w'], [2, 3, 'w'], [2, 4, 'w']]);
+const STUCK_NONE = puzzleOf(5, 6, [[0, 1, 'w'], [2, 1, 'w'], [4, 1, 'w'], [0, 2, 'w'], [2, 2, 'w'], [3, 3, 'w'], [4, 3, 'b']]);
+
+test('difficulty labels: easy, medium, hard, and expert as its own category', () => {
+  assert.deepEqual(TIER_LABELS, { 1: 'easy', 2: 'medium', 3: 'hard', 4: 'expert' });
+  assert.equal(difficultyLabel(UNIQUE), 'easy');
+  assert.equal(difficultyLabel(TIER2), 'medium');
+  assert.equal(difficultyLabel(BRANCHY), 'hard');
+  assert.equal(reasoningTier(EXPERT), 4);
+  assert.equal(solve(EXPERT).count, 1);
+  assert.equal(difficultyLabel(EXPERT), 'expert');
+});
+
+test('no label without exactly one solution: none, many, or not decided', () => {
+  assert.equal(difficultyLabel(NONE), null);
+  assert.equal(difficultyLabel(TWO_SOLUTIONS), null);
+  assert.equal(reasoningTier(STUCK_NONE), 4);
+  assert.equal(solve(STUCK_NONE).count, 0);
+  assert.equal(difficultyLabel(STUCK_NONE), null);
+  assert.equal(solve(EXPERT, { nodeBudget: 1 }).status, 'indeterminate');
+  assert.equal(difficultyLabel(EXPERT, { nodeBudget: 1 }), null);
+});
+
+test('the largest board is solved without overflowing the stack; larger ones are invalid', () => {
+  const corner = (w, h) => puzzleOf(w, h, [[0, 0, 'b']]);
+  assert.equal(solve(corner(32, 32)).status, 'decided');
+  const invalid = { count: null, status: 'indeterminate', nodes: 0, depth: 0, reason: 'invalid-puzzle' };
+  assert.deepEqual(solve(corner(33, 32)), invalid);
+  assert.deepEqual(solve(corner(50, 50)), invalid);
+  // A topology passed in by hand is held to the same number of nodes.
+  assert.deepEqual(solve(corner(3, 3), { topology: squareTopology(33, 32) }), invalid);
 });
 
 test('reasoning tier agrees with the solver on seeded instances: 1 to 3 means unique, null means none', () => {

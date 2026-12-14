@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validate, parse, serialise, FORMAT_VERSION } from '../src/core/pearls/format.js';
+import { validate, parse, serialise, FORMAT_VERSION, MAX_SIZE }from '../src/core/pearls/format.js';
 
 const valid = () => ({
   version: 1,
@@ -52,6 +52,14 @@ test('pearls: wrong version, genre, topology, sizes and seed are reported', () =
     p[key] = value;
     assert.ok(codes(p).includes(code), `${key}=${JSON.stringify(value)}`);
   }
+});
+
+test('pearls: a side of 32 is accepted and 33 is rejected', () => {
+  const sized = (w, h) => ({ ...valid(), topology: { kind: 'square', w, h } });
+  assert.equal(MAX_SIZE, 32);
+  assert.deepEqual(validate(sized(32, 32)), []);
+  assert.deepEqual(codes(sized(33, 4)), ['size']);
+  assert.deepEqual(codes(sized(5, 33)), ['size']);
 });
 
 test('pearls: validate never throws on garbage input', () => {

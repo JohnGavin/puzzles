@@ -11,7 +11,6 @@
 // validate() reports problems and never throws on bad input.
 
 import {
-  MAX_SIZE,
   MAX_SEED,
   isPlainObject,
   problem,
@@ -22,7 +21,10 @@ import {
 } from '../format_common.js';
 import { topologyFor } from '../topology.js';
 
-export { MAX_SIZE, MAX_SEED };
+export { MAX_SEED };
+// Smaller than the shared limit: the solver recurses once per node, and a 50x50
+// board overflowed the stack.
+export const MAX_SIZE = 32;
 export const FORMAT_VERSION = 1;
 export const GENRE = 'pearls';
 export const COLOURS = Object.freeze(['white', 'black']);
@@ -44,8 +46,8 @@ function buildTopology(out, spec) {
     out.push(problem('topology', 'topology.kind', 'topology kind must be "square"'));
     return null;
   }
-  const wOk = has(spec, 'w') && checkSize(out, spec.w, 'topology.w');
-  const hOk = has(spec, 'h') && checkSize(out, spec.h, 'topology.h');
+  const wOk = has(spec, 'w') && checkSize(out, spec.w, 'topology.w', MAX_SIZE);
+  const hOk = has(spec, 'h') && checkSize(out, spec.h, 'topology.h', MAX_SIZE);
   return wOk && hOk ? topologyFor(spec) : null;
 }
 
@@ -68,6 +70,9 @@ export function validate(puzzle, topology) {
   checkProvenance(out, puzzle);
   let board = topology || null;
   if (!board && has(puzzle, 'topology')) board = buildTopology(out, puzzle.topology);
+  if (topology && topology.nodes().length > MAX_SIZE * MAX_SIZE) {
+    out.push(problem('size', 'topology', `the board must have at most ${MAX_SIZE * MAX_SIZE} nodes`));
+  }
   if (has(puzzle, 'pearls')) {
     if (!Array.isArray(puzzle.pearls)) {
       out.push(problem('pearls', 'pearls', 'pearls must be an array'));

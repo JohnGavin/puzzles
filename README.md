@@ -36,7 +36,7 @@ Defined in one place, `src/core/bridges/difficulty.js`, by the strongest reasoni
 - **Medium:** also ruling out a choice that would at once split the islands into groups that can never join.
 - **Hard:** also supposing a choice, following it through, and finding a contradiction.
 
-Pearls has its own definition in `src/core/pearls/difficulty.js` (1 local rules, 2 whole-board rules, 3 one what-if, 4 deeper search). It has no generator yet (M5); `node tools/measure_pearls.mjs` measures the solver up to 11x11.
+Pearls has its own definition in `src/core/pearls/difficulty.js`: **easy** (local rules only), **medium** (also whole-board rules), **hard** (also one what-if), and a separate **expert** category (deeper search). Only a puzzle with exactly one solution gets a name. A Pearls board is at most 32 on a side. It has no generator yet (M5); `node tools/measure_pearls.mjs` measures the solver up to 11x11.
 
 Every puzzle comes from our own seeded generator and is kept only when the solver decides it has exactly one solution.
 
