@@ -4,6 +4,8 @@ A phone-first web prototype of two grid logic puzzles, **Pearls** (a single clos
 
 The design is in [issue #1](https://github.com/JohnGavin/puzzles/issues/1). Status: milestone M2 (Bridges is playable, with puzzles generated on the device at 5x5, 7x7, 9x9 and 11x11, easy, medium and hard; Pearls has its core: format, rules, solver and difficulty grading, but no screen yet). Real-device acceptance is pending: see `docs/m2_device_checklist.md`.
 
+**Play:** https://johngavin.github.io/puzzles/ (not live until the repository is public and GitHub Pages is enabled). `.github/workflows/pages.yml` publishes `dist/` on every push to `main`.
+
 ## Run
 
 Needs Node 24 (see `.nvmrc`), or use the pinned shell: `nix-shell shell.nix`.

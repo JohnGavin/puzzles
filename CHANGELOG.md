@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Publish the site to GitHub Pages
+
+- `.github/workflows/pages.yml`: on push to `main` or a manual run, install, test, build and deploy `dist/`. Actions are pinned by commit SHA; only the deploy job can write to Pages, and only from `main`.
+- `vite.config.js`: `base: './'`, so asset paths are relative and the build works under a sub-path.
+- README: a "Play" link, not live until the repository is public and Pages is enabled.
+
 ### M3: Pearls core (#1)
 
 - `src/core/topology.js`: the board as a graph (`nodes`, `neighbours`, `edgeBetween`, `isStraight`). Pearls rules, solver and grader see only this, never coordinates.
