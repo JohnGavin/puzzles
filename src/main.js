@@ -3,6 +3,7 @@
 // game-specific is in src/ui/games.js, which is pure.
 
 import pool from '../data/pearls_pool.json' with { type: 'json' };
+import shapesPool from '../data/shapes_pool.json' with { type: 'json' };
 import { createBoard } from './render/board.js';
 import { wireInput } from './input/wire.js';
 import { createHistory, push, undo, redo, canUndo, canRedo } from './core/history.js';
@@ -12,7 +13,7 @@ import { createGames, readGame, GAME_KEY } from './ui/games.js';
 const FLASH_MS = 700;
 
 const els = Object.fromEntries(
-  ['title', 'board', 'game', 'size', 'level', 'grid', 'circles', 'circles-label', 'undo', 'redo', 'clear', 'reset', 'check', 'status', 'message'].map(
+  ['title', 'board', 'game', 'size', 'level', 'grid', 'grid-label', 'circles', 'circles-label', 'undo', 'redo', 'clear', 'reset', 'check', 'status', 'message'].map(
     (id) => [id, document.getElementById(id)],
   ),
 );
@@ -48,7 +49,7 @@ function newSeed() {
 }
 
 // ---- state ------------------------------------------------------------------
-const games = createGames({ get: storageGet, set: storageSet, newSeed, pool });
+const games = createGames({ get: storageGet, set: storageSet, newSeed, pool, shapesPool });
 let game = games[readGame(storageGet(GAME_KEY))];
 let settings = game.readSettings();
 let puzzle = null; // null while a puzzle is being generated
@@ -123,7 +124,7 @@ function onEffect(effect) {
   preview = r.preview;
   if (r.next !== undefined) {
     commit(push(history, r.next));
-    announce();
+    announce(r.message);
   } else if (r.message) {
     flashFor(r.flash);
     announce(r.message);
@@ -152,7 +153,7 @@ function load({ reset = false } = {}) {
   const current = game;
   game.writeSettings(settings);
   storageSet(GAME_KEY, game.id);
-  els.board.style.aspectRatio = `${wanted.size + MARGIN} / ${wanted.size + MARGIN}`;
+  sizeBoard();
   const get = () => (reset ? current.fresh(wanted) : current.open(wanted));
   const stored = reset ? null : current.resume(wanted);
   if (stored) return show(stored);
@@ -169,6 +170,26 @@ function load({ reset = false } = {}) {
   }, 30);
 }
 
+// ---- board size -------------------------------------------------------------
+const MIN_FLAT_HEIGHT = 360; // room for the fullest tray; below this the page scrolls
+
+// The grid games use a square board as wide as the page. Shapes needs the tray
+// on screen too, so its canvas takes the height left above the status line.
+function sizeBoard() {
+  const { style } = els.board;
+  if (!game.pixels) {
+    const side = level().size + MARGIN;
+    style.height = '';
+    style.aspectRatio = `${side} / ${side}`;
+    return;
+  }
+  const top = els.board.getBoundingClientRect().top + window.scrollY;
+  const room = window.innerHeight - top - els.status.offsetHeight;
+  const height = Math.max(MIN_FLAT_HEIGHT, Math.min(Math.floor(room), Math.round(els.board.clientWidth * 1.7)));
+  style.aspectRatio = 'auto';
+  style.height = `${height}px`;
+}
+
 // ---- controls ---------------------------------------------------------------
 const label = (word) => word[0].toUpperCase() + word.slice(1);
 
@@ -177,7 +198,7 @@ function fillLevels() {
   els.level.replaceChildren(
     ...game.levels.map((d) => {
       const there = game.available({ size: settings.size, difficulty: d });
-      const option = new Option(there ? label(d) : `${label(d)} (none)`, d);
+      const option = new Option(there ? label(d) : `${label(d)} (${game.noneLabel ?? 'none'})`, d);
       option.disabled = !there;
       return option;
     }),
@@ -190,11 +211,13 @@ function showGame() {
   if (!game.available(level())) settings = { ...settings, ...game.nearest(level()) };
   els.title.textContent = game.title;
   document.title = game.title;
+  document.body.dataset.game = game.id;
   els.game.value = game.id;
   els.size.replaceChildren(...game.sizes.map((n) => new Option(`${n}x${n}`, String(n))));
   els.size.value = String(settings.size);
   fillLevels();
   els.grid.checked = settings.grid;
+  els['grid-label'].hidden = game.hasGrid === false;
   els['circles-label'].hidden = !game.hasCircles;
   els.circles.checked = settings.circles === true;
 }
@@ -217,7 +240,8 @@ if (board) {
     () => {
       const current = puzzle ?? game.blank(level());
       const state = puzzle ? history.present : game.empty;
-      return { metrics: board.metrics(), step: (stroke, ev) => game.stroke(stroke, current, state, ev) };
+      const step = (stroke, ev) => game.stroke(stroke, current, state, ev, board.size());
+      return game.pixels ? { pixels: true, step } : { metrics: board.metrics(), step };
     },
     { onEffect },
   );
@@ -252,6 +276,13 @@ if (board) {
   els.undo.addEventListener('click', () => step(undo));
   els.redo.addEventListener('click', () => step(redo));
   els.clear.addEventListener('click', () => step((h) => push(h, game.empty), 'Board cleared. Undo brings it back.'));
+  // A rotated or resized screen moves the tray, so any drag ends first.
+  window.addEventListener('resize', () => {
+    if (!game.pixels) return;
+    dropTransient();
+    sizeBoard();
+    render();
+  });
   els.reset.addEventListener('click', () => load({ reset: true }));
   els.check.addEventListener('click', () => {
     checked = true;

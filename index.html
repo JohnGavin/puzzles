@@ -21,6 +21,12 @@
         --panel: #ebe6da;
         --button: #fbfaf6;
         --border: #8d8676;
+        --piece-1: #e8a33d;
+        --piece-2: #5aa9e6;
+        --piece-3: #6cc08b;
+        --piece-4: #e57a7a;
+        --piece-5: #b290d9;
+        --piece-6: #d9cf52;
       }
       @media (prefers-color-scheme: dark) {
         :root {
@@ -38,6 +44,12 @@
           --panel: #20242a;
           --button: #2b3038;
           --border: #6a707b;
+          --piece-1: #9a6418;
+          --piece-2: #25648f;
+          --piece-3: #2f7048;
+          --piece-4: #94393d;
+          --piece-5: #604688;
+          --piece-6: #77701d;
         }
       }
       html,
@@ -140,6 +152,35 @@
       #message[hidden] {
         display: none;
       }
+      /* Shapes needs the height for the board and tray: one row of lists, the
+         title and list names kept for screen readers only. */
+      body[data-game='shapes'] :is(h1, .name) {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      body[data-game='shapes'] .bar:not(.actions) {
+        flex-wrap: nowrap;
+      }
+      body[data-game='shapes'] .bar label:has(select) {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+      body[data-game='shapes'] .bar label:has(#size) {
+        flex: 0 0 84px;
+      }
+      body[data-game='shapes'] .bar select {
+        width: 100%;
+        padding: 0 6px;
+      }
+      body[data-game='shapes'] .toggles {
+        display: none;
+      }
+      body[data-game='shapes'] #status {
+        min-height: 4.2em;
+      }
       @media (prefers-reduced-motion: reduce) {
         * {
           transition: none !important;
@@ -153,11 +194,11 @@
     <main>
       <h1 id="title">Bridges</h1>
       <div class="bar">
-        <label>Game <select id="game"></select></label>
-        <label>Size <select id="size"></select></label>
-        <label>Level <select id="level"></select></label>
+        <label><span class="name">Game</span> <select id="game"></select></label>
+        <label><span class="name">Size</span> <select id="size"></select></label>
+        <label><span class="name">Level</span> <select id="level"></select></label>
         <span class="toggles">
-          <label><input id="grid" type="checkbox" /> Grid lines</label>
+          <label id="grid-label"><input id="grid" type="checkbox" /> Grid lines</label>
           <label id="circles-label"><input id="circles" type="checkbox" /> Circles</label>
         </span>
       </div>

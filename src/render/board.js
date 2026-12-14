@@ -32,6 +32,7 @@ export function readTheme(el = document.documentElement) {
     bad: get('--bad'),
     good: get('--good'),
     accent: get('--accent'),
+    ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`piece${i}`, get(`--piece-${i}`)])),
   };
 }
 
@@ -70,6 +71,8 @@ function numberTexture(text, color, size) {
 //   preview: {from: {x, y}, to: {x, y}} | null,   // drag in progress
 //   flash: [{from, to}] | null,                   // a refused move
 // }
+// or {kind: 'shapes', width, height, draw(cssW, cssH)}: flat rectangles in CSS
+// pixels (ui/shapes_viewmodel.js).
 export function createBoard(canvas, initialView, onFirstFrame) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); // throws without WebGL
   renderer.setPixelRatio(cappedDpr());
@@ -86,6 +89,9 @@ export function createBoard(canvas, initialView, onFirstFrame) {
   let firstFrameDone = false;
   const textures = new Map(); // `${n}|${color}` -> texture, rebuilt when theme or cell size changes
   let texturePx = 0;
+  let builtFor = null; // the canvas measure the scene was built for
+  const flat = () => view.kind === 'shapes';
+  const unitPlane = new THREE.PlaneGeometry(1, 1);
 
   const wx = (x) => x - (view.width - 1) / 2;
   const wy = (y) => (view.height - 1) / 2 - y;
@@ -142,7 +148,42 @@ export function createBoard(canvas, initialView, onFirstFrame) {
     return Math.max(16, Math.round(viewMetrics(view.width, view.height, w, h).scale * cappedDpr()));
   }
 
+  function measure() {
+    if (!flat()) return cellPx();
+    const { w, h } = canvasSize();
+    return `${w}x${h}`;
+  }
+
+  function buildFlat(s) {
+    const { w, h } = canvasSize();
+    const materials = new Map();
+    for (const r of view.draw(w, h)) {
+      const key = `${r.color}|${r.opacity}`;
+      let material = materials.get(key);
+      if (!material) {
+        material = track(
+          new THREE.MeshBasicMaterial({ color: theme[r.color], transparent: r.opacity < 1, opacity: r.opacity }),
+        );
+        materials.set(key, material);
+      }
+      const mesh = new THREE.Mesh(unitPlane, material);
+      mesh.scale.set(r.w, r.h, 1);
+      mesh.position.set(r.x + r.w / 2, -(r.y + r.h / 2), r.z);
+      s.add(mesh);
+    }
+  }
+
   function buildScene() {
+    builtFor = measure();
+    if (flat()) {
+      for (const d of disposables) d.dispose();
+      disposables = [];
+      const s = new THREE.Scene();
+      s.background = new THREE.Color(theme.bg);
+      scene = s;
+      buildFlat(s);
+      return;
+    }
     const px = cellPx();
     if (px !== texturePx) {
       texturePx = px;
@@ -277,11 +318,11 @@ export function createBoard(canvas, initialView, onFirstFrame) {
     const { w: cw, h: ch } = canvasSize();
     renderer.setPixelRatio(cappedDpr());
     renderer.setSize(cw, ch, false);
-    const m = viewMetrics(view.width, view.height, cw, ch);
-    camera.left = -m.halfW;
-    camera.right = m.halfW;
-    camera.top = m.halfH;
-    camera.bottom = -m.halfH;
+    const m = flat() ? null : viewMetrics(view.width, view.height, cw, ch);
+    camera.left = m ? -m.halfW : 0;
+    camera.right = m ? m.halfW : cw;
+    camera.top = m ? m.halfH : 0;
+    camera.bottom = m ? -m.halfH : -ch;
     camera.updateProjectionMatrix();
   }
 
@@ -289,7 +330,7 @@ export function createBoard(canvas, initialView, onFirstFrame) {
     queued = false;
     if (document.visibilityState === 'hidden') return;
     fit();
-    if (cellPx() !== texturePx) buildScene(); // rotation or resize
+    if (measure() !== builtFor) buildScene(); // rotation or resize
     renderer.render(scene, camera);
     if (!firstFrameDone) {
       firstFrameDone = true;
@@ -331,5 +372,5 @@ export function createBoard(canvas, initialView, onFirstFrame) {
     requestRender();
   });
 
-  return { requestRender, setView, metrics };
+  return { requestRender, setView, metrics, size: canvasSize };
 }
