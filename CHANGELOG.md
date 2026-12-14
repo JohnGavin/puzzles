@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Shapes: a third game
+
+- Fit every piece into an n by n board (5 to 8); pieces are never turned. Drag from a tray, with a floating piece and a snapped preview; tap or drag off to return one.
+- `src/core/shapes/`: format, rules, solver (node budget; identical pieces count as one tiling), difficulty (forced, rejecting, what-if, deeper search), saves under `shapes.v1.*`.
+- `data/shapes_pool.json` from `tools/generate_shapes.mjs` (`--check` compares byte for byte).
+- The saved-board session is now shared by Pearls and Shapes (`src/ui/pool_session.js`).
+- `docs/shapes_device_checklist.md`, every item NOT YET RUN.
+
 ### M4: Pearls play (#1)
 
 - A Game list switches between Bridges and Pearls; size, level, toggles and progress are kept per game, size and level. Saved Bridges progress is unchanged.
