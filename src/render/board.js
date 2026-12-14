@@ -60,7 +60,10 @@ function numberTexture(text, color, size) {
 
 // view: {
 //   width, height, showGrid, showCircles,
-//   pearls: [{x, y, color: 'white'|'black'}],
+//   pearls: [{x, y, color: 'white'|'black', bad?}],
+//   dots: [{x, y}],                               // Pearls: cell centres
+//   lines: [{from, to, tone: 'line'|'bad'|'good'}],
+//   marks: [{x, y}],                              // "no line here"
 //   islands: [{x, y, n, state: 'ok'|'bad', tone: 'text'|'good'|'bad'}],
 //   bridges: [{from: {x, y}, to: {x, y}, count, bad}],
 //   solved: boolean,
@@ -209,18 +212,55 @@ export function createBoard(canvas, initialView, onFirstFrame) {
       s.add(label);
     }
 
-    // Pearls (used by the later Pearls milestones): outline disc behind a lit sphere.
+    // Pearls board: a dot at each empty cell centre (what a drag aims at), the
+    // drawn lines, and the "x" marks.
+    for (const d of view.dots ?? []) {
+      const dot = new THREE.Mesh(
+        track(new THREE.CircleGeometry(0.06, 16)),
+        track(new THREE.MeshBasicMaterial({ color: theme.grid })),
+      );
+      dot.position.set(wx(d.x), wy(d.y), 0.05);
+      s.add(dot);
+    }
+    for (const l of view.lines ?? []) {
+      const bad = l.tone === 'bad';
+      const color = bad ? theme.bad : l.tone === 'good' ? theme.good : theme.bridge;
+      // A wrong line is thicker, so colour is not the only cue.
+      const t = bad ? 0.16 : 0.11;
+      // Run on by half the thickness at each end, so corners are filled.
+      const ex = (Math.sign(l.to.x - l.from.x) * t) / 2;
+      const ey = (Math.sign(l.to.y - l.from.y) * t) / 2;
+      addBar(s, wx(l.from.x - ex), wy(l.from.y - ey), wx(l.to.x + ex), wy(l.to.y + ey), t, color, bad ? 0.22 : 0.2);
+    }
+    for (const m of view.marks ?? []) {
+      const cx = wx(m.x);
+      const cy = wy(m.y);
+      const r = 0.11;
+      addBar(s, cx - r, cy - r, cx + r, cy + r, 0.04, theme.ink, 0.25);
+      addBar(s, cx - r, cy + r, cx + r, cy - r, 0.04, theme.ink, 0.25);
+    }
+
+    // Pearls: outline disc behind a lit sphere, ringed in red when a rule is
+    // broken there.
     for (const p of view.pearls ?? []) {
       const cx = wx(p.x);
       const cy = wy(p.y);
+      if (p.bad) {
+        const ring = new THREE.Mesh(
+          track(new THREE.RingGeometry(0.37, 0.45, 40)),
+          track(new THREE.MeshBasicMaterial({ color: theme.bad })),
+        );
+        ring.position.set(cx, cy, 0.45);
+        s.add(ring);
+      }
       const outline = new THREE.Mesh(
-        track(new THREE.CircleGeometry(0.3, 40)),
+        track(new THREE.CircleGeometry(0.34, 40)),
         track(new THREE.MeshBasicMaterial({ color: theme.ink })),
       );
       outline.position.set(cx, cy, 0.5);
       s.add(outline);
       const sphere = new THREE.Mesh(
-        track(new THREE.SphereGeometry(0.27, 32, 24)),
+        track(new THREE.SphereGeometry(0.3, 32, 24)),
         track(new THREE.MeshLambertMaterial({ color: p.color === 'white' ? theme.pearlWhite : theme.pearlBlack })),
       );
       sphere.position.set(cx, cy, 1);

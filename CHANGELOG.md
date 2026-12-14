@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### M4: Pearls play (#1)
+
+- A Game list switches between Bridges and Pearls; size, level, toggles and progress are kept per game, size and level. Saved Bridges progress is unchanged.
+- Pearls pool (`data/pearls_pool.json`): five boards for each of 5, 7, 9, 11 at easy, medium, hard and expert, each proven to have one solution, written by `tools/generate_pearls.mjs` (`--check` compares byte for byte; 157 s on the build machine). Slowest level: 9x9 expert, 36 s for five boards.
+- `src/input/pearls_logic.js`: drag to draw, drag back to erase, tap an edge for an x; a second finger or pointercancel abandons; one drag is one undo step.
+- Renderer: loop lines (red when wrong, green when solved), x marks, larger pearls, a dot at each empty cell centre; grid lines optional and off by default. The circles toggle is hidden for Pearls.
+- Reset steps through the level's boards; Clear is undoable.
+- `tools/pearls_loops.mjs`: loop helpers moved out of `measure_pearls.mjs`, which now shares them.
+- `docs/m4_device_checklist.md`, every item NOT YET RUN.
+- README: the site is live.
+
 ### Publish the site to GitHub Pages
 
 - `.github/workflows/pages.yml`: on push to `main` or a manual run, install, test, build and deploy `dist/`. Actions are pinned by commit SHA; only the deploy job can write to Pages, and only from `main`.
