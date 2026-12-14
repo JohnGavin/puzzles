@@ -1,22 +1,18 @@
-// Bridges page: level choice, display toggles, board, undo/redo/clear/reset/check,
-// saved progress. Browser-only glue; the rules, the generator and the saved data
-// live in pure modules under src/core, src/input and src/ui.
+// The page: game, size and level choice, display toggles, board,
+// undo/redo/clear/reset/check, saved progress. Browser-only glue; everything
+// game-specific is in src/ui/games.js, which is pure.
 
+import pool from '../data/pearls_pool.json' with { type: 'json' };
 import { createBoard } from './render/board.js';
 import { wireInput } from './input/wire.js';
-import { cycleBridge } from './input/logic.js';
-import { check } from './core/bridges/rules.js';
-import { SIZES, DIFFICULTIES } from './core/bridges/difficulty.js';
 import { createHistory, push, undo, redo, canUndo, canRedo } from './core/history.js';
-import { SETTINGS_KEY, readSettings, serialiseSettings } from './core/save.js';
 import { MARGIN } from './core/view.js';
-import { createSession } from './ui/session.js';
-import { buildView, statusText, refusalText } from './ui/viewmodel.js';
+import { createGames, readGame, GAME_KEY } from './ui/games.js';
 
 const FLASH_MS = 700;
 
 const els = Object.fromEntries(
-  ['board', 'size', 'level', 'grid', 'circles', 'undo', 'redo', 'clear', 'reset', 'check', 'status', 'message'].map(
+  ['title', 'board', 'game', 'size', 'level', 'grid', 'circles', 'circles-label', 'undo', 'redo', 'clear', 'reset', 'check', 'status', 'message'].map(
     (id) => [id, document.getElementById(id)],
   ),
 );
@@ -52,10 +48,11 @@ function newSeed() {
 }
 
 // ---- state ------------------------------------------------------------------
-const session = createSession({ get: storageGet, set: storageSet, newSeed });
-let settings = readSettings(storageGet(SETTINGS_KEY));
+const games = createGames({ get: storageGet, set: storageSet, newSeed, pool });
+let game = games[readGame(storageGet(GAME_KEY))];
+let settings = game.readSettings();
 let puzzle = null; // null while a puzzle is being generated
-let history = createHistory([]);
+let history = createHistory(game.empty);
 let checked = false;
 let preview = null;
 let flash = null;
@@ -65,22 +62,27 @@ let board = null;
 let input = null;
 
 const level = () => ({ size: settings.size, difficulty: settings.difficulty });
-const blank = () => ({ width: settings.size, height: settings.size, islands: [] });
 
 function setStatus(text, state = 'info') {
   els.status.textContent = text;
   els.status.dataset.state = state;
 }
 
+function currentView() {
+  const shown = puzzle ?? game.blank(level());
+  const state = puzzle ? history.present : game.empty;
+  const result = puzzle ? game.check(puzzle, state) : { status: 'unsolved', violations: [] };
+  const extras = { preview, flash, showGrid: settings.grid, showCircles: settings.circles };
+  return { result, view: game.view(shown, state, result, extras) };
+}
+
 function render() {
-  const shown = puzzle ?? blank();
-  const result = puzzle ? check(puzzle, history.present) : { status: 'unsolved', violations: [] };
-  board.setView(
-    buildView(shown, history.present, result, { preview, flash, showGrid: settings.grid, showCircles: settings.circles }),
-  );
+  const { result, view } = currentView();
+  board.setView(view);
   els.undo.disabled = !puzzle || !canUndo(history);
   els.redo.disabled = !puzzle || !canRedo(history);
   for (const b of [els.clear, els.check]) b.disabled = !puzzle;
+  els.reset.disabled = !puzzle || !game.canReset(level());
   return result;
 }
 
@@ -88,7 +90,7 @@ function announce(extra) {
   const result = render();
   if (!puzzle) return;
   const state = result.status === 'solved' ? 'solved' : result.status === 'invalid' ? 'invalid' : 'info';
-  setStatus(extra ?? statusText(result, { checked }), state);
+  setStatus(extra ?? game.statusText(result, { checked }), state);
 }
 
 function flashFor(pairs) {
@@ -100,100 +102,109 @@ function flashFor(pairs) {
   }, FLASH_MS);
 }
 
+// Also ends any stroke in progress, so it cannot land on a changed board.
 function dropTransient() {
   window.clearTimeout(flashTimer);
   preview = null;
   flash = null;
   checked = false;
+  input?.reset();
 }
 
 function commit(next) {
   history = next;
   checked = false;
-  session.saveBridges(level(), history.present);
+  game.save(level(), history.present);
 }
 
 function onEffect(effect) {
   if (!puzzle) return;
-  if (effect.type === 'preview') {
-    preview = effect.to === null ? null : { from: effect.from, to: effect.to };
+  const r = game.apply(effect, puzzle, history.present);
+  preview = r.preview;
+  if (r.next !== undefined) {
+    commit(push(history, r.next));
+    announce();
+  } else if (r.message) {
+    flashFor(r.flash);
+    announce(r.message);
+  } else {
     render();
-    return;
-  }
-  const hadPreview = preview !== null;
-  preview = null;
-  if (effect.type === 'cycle') {
-    const r = cycleBridge(puzzle, history.present, effect.a, effect.b);
-    if (r.ok) {
-      commit(push(history, r.bridges));
-      announce();
-    } else {
-      flashFor([{ a: r.a, b: r.b }, ...(r.with ? [r.with] : [])]);
-      announce(refusalText(r.reason));
-    }
-  } else if (effect.type === 'refused') {
-    flashFor([{ a: effect.a, b: effect.b }]);
-    announce(refusalText(effect.reason));
-  } else if (hadPreview) {
-    render(); // abandon: drop the drag preview, change nothing else
   }
 }
 
 function show(entry) {
   puzzle = entry.puzzle;
-  history = createHistory(entry.bridges);
+  history = createHistory(entry.state);
   dropTransient();
-  input?.reset();
   if (!puzzle) {
     render();
     setStatus(entry.note, 'invalid');
     return;
   }
-  els.board.setAttribute(
-    'aria-label',
-    `Bridges board, ${puzzle.width} by ${puzzle.height}, ${puzzle.islands.length} islands`,
-  );
+  els.board.setAttribute('aria-label', game.describe(puzzle));
   announce(entry.note ?? undefined);
 }
 
-// Shows this level's puzzle, generating one if there is none (or if `reset`).
+// Shows this level's puzzle, getting one if there is none (or if `reset`).
 function load({ reset = false } = {}) {
   const ticket = ++pending;
   const wanted = level();
-  storageSet(SETTINGS_KEY, serialiseSettings(settings));
+  const current = game;
+  game.writeSettings(settings);
+  storageSet(GAME_KEY, game.id);
   els.board.style.aspectRatio = `${wanted.size + MARGIN} / ${wanted.size + MARGIN}`;
-  const stored = reset ? null : session.resume(wanted);
-  if (stored) {
-    els.reset.disabled = false;
-    show(stored);
-    return;
-  }
+  const get = () => (reset ? current.fresh(wanted) : current.open(wanted));
+  const stored = reset ? null : current.resume(wanted);
+  if (stored) return show(stored);
+  if (!current.generates) return show(get());
   puzzle = null;
-  history = createHistory([]);
+  history = createHistory(current.empty);
   dropTransient();
-  input?.reset();
-  els.reset.disabled = true;
   render();
   setStatus('Generating a puzzle...');
   // A short delay lets the status paint before the generator blocks the thread.
   window.setTimeout(() => {
-    if (ticket !== pending) return; // the level changed meanwhile
-    els.reset.disabled = false;
-    show(reset ? session.fresh(wanted) : session.open(wanted));
+    if (ticket !== pending) return; // the game or level changed meanwhile
+    show(get());
   }, 30);
 }
 
-// ---- boot -------------------------------------------------------------------
+// ---- controls ---------------------------------------------------------------
 const label = (word) => word[0].toUpperCase() + word.slice(1);
-for (const n of SIZES) els.size.add(new Option(`${n}x${n}`, String(n)));
-for (const d of DIFFICULTIES) els.level.add(new Option(label(d), d));
-els.size.value = String(settings.size);
-els.level.value = settings.difficulty;
-els.grid.checked = settings.grid;
-els.circles.checked = settings.circles;
+
+// Size and level lists for this game. A level with no puzzle is shown, disabled.
+function fillLevels() {
+  els.level.replaceChildren(
+    ...game.levels.map((d) => {
+      const there = game.available({ size: settings.size, difficulty: d });
+      const option = new Option(there ? label(d) : `${label(d)} (none)`, d);
+      option.disabled = !there;
+      return option;
+    }),
+  );
+  els.level.value = settings.difficulty;
+}
+
+function showGame() {
+  settings = game.readSettings();
+  if (!game.available(level())) settings = { ...settings, ...game.nearest(level()) };
+  els.title.textContent = game.title;
+  document.title = game.title;
+  els.game.value = game.id;
+  els.size.replaceChildren(...game.sizes.map((n) => new Option(`${n}x${n}`, String(n))));
+  els.size.value = String(settings.size);
+  fillLevels();
+  els.grid.checked = settings.grid;
+  els['circles-label'].hidden = !game.hasCircles;
+  els.circles.checked = settings.circles === true;
+}
+
+// ---- boot -------------------------------------------------------------------
+for (const g of Object.values(games)) els.game.add(new Option(g.title, g.id));
+showGame();
 
 try {
-  board = createBoard(els.board, buildView(blank(), [], { status: 'unsolved', violations: [] }, {}));
+  board = createBoard(els.board, currentView().view);
 } catch (err) {
   console.error(err);
   els.board.hidden = true;
@@ -203,12 +214,23 @@ try {
 if (board) {
   input = wireInput(
     els.board,
-    () => ({ puzzle: puzzle ?? blank(), bridges: history.present, metrics: board.metrics() }),
+    () => {
+      const current = puzzle ?? game.blank(level());
+      const state = puzzle ? history.present : game.empty;
+      return { metrics: board.metrics(), step: (stroke, ev) => game.stroke(stroke, current, state, ev) };
+    },
     { onEffect },
   );
 
+  els.game.addEventListener('change', () => {
+    game = games[readGame(els.game.value)];
+    showGame();
+    load();
+  });
   els.size.addEventListener('change', () => {
-    settings = { ...settings, size: Number(els.size.value) };
+    const wanted = { size: Number(els.size.value), difficulty: settings.difficulty };
+    settings = { ...settings, ...(game.available(wanted) ? wanted : game.nearest(wanted)) };
+    fillLevels();
     load();
   });
   els.level.addEventListener('change', () => {
@@ -218,22 +240,18 @@ if (board) {
   for (const key of ['grid', 'circles']) {
     els[key].addEventListener('change', () => {
       settings = { ...settings, [key]: els[key].checked };
-      storageSet(SETTINGS_KEY, serialiseSettings(settings));
+      game.writeSettings(settings);
       render();
     });
   }
-  els.undo.addEventListener('click', () => {
-    commit(undo(history));
-    announce();
-  });
-  els.redo.addEventListener('click', () => {
-    commit(redo(history));
-    announce();
-  });
-  els.clear.addEventListener('click', () => {
-    commit(push(history, []));
-    announce('Board cleared. Undo brings it back.');
-  });
+  const step = (change, message) => {
+    dropTransient();
+    commit(change(history));
+    announce(message);
+  };
+  els.undo.addEventListener('click', () => step(undo));
+  els.redo.addEventListener('click', () => step(redo));
+  els.clear.addEventListener('click', () => step((h) => push(h, game.empty), 'Board cleared. Undo brings it back.'));
   els.reset.addEventListener('click', () => load({ reset: true }));
   els.check.addEventListener('click', () => {
     checked = true;

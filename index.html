@@ -65,6 +65,10 @@
         align-items: center;
         padding: 8px 12px;
       }
+      /* `display` rules below would otherwise override the hidden attribute. */
+      [hidden] {
+        display: none !important;
+      }
       .bar label {
         display: flex;
         gap: 6px;
@@ -147,13 +151,14 @@
   </head>
   <body>
     <main>
-      <h1>Bridges</h1>
+      <h1 id="title">Bridges</h1>
       <div class="bar">
+        <label>Game <select id="game"></select></label>
         <label>Size <select id="size"></select></label>
         <label>Level <select id="level"></select></label>
         <span class="toggles">
           <label><input id="grid" type="checkbox" /> Grid lines</label>
-          <label><input id="circles" type="checkbox" /> Circles</label>
+          <label id="circles-label"><input id="circles" type="checkbox" /> Circles</label>
         </span>
       </div>
       <div class="bar actions">

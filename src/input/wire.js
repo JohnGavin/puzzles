@@ -1,23 +1,23 @@
 // Browser-only event wiring: Pointer Events (one path for touch, pen and mouse)
-// -> the pure stroke machine in logic.js. Nothing here is covered by node tests;
-// it is on the manual device checklist (docs/m2_device_checklist.md).
+// -> a pure stroke machine (logic.js or pearls_logic.js). Nothing here is
+// covered by node tests; it is on the manual device checklists (docs/).
 //
 // The board element needs `touch-action: none` (set in the page CSS and again
 // here) so the browser does not start scrolling or zooming during a drag.
 
 import { pointToGrid } from '../core/view.js';
-import { strokeEvent, initialStroke } from './logic.js';
 
 // canvas: the board element.
-// getState(): {puzzle, bridges, metrics} for the current moment.
+// getState(): {metrics, step(stroke, event) -> {stroke, effect}} for the current
+//   moment; `stroke` is undefined before the first event and after reset().
 // handlers: {onEffect(effect)} called for every non-'none' effect.
-// Returns {detach()}.
+// Returns {detach(), reset()}.
 export function wireInput(canvas, getState, handlers) {
   canvas.style.touchAction = 'none';
-  let stroke = initialStroke;
+  let stroke;
 
   function feed(type, e) {
-    const { puzzle, bridges, metrics } = getState();
+    const { metrics, step } = getState();
     let x = 0;
     let y = 0;
     if (type !== 'cancel') {
@@ -26,7 +26,7 @@ export function wireInput(canvas, getState, handlers) {
       x = g.x;
       y = g.y;
     }
-    const r = strokeEvent(stroke, puzzle, bridges, { type, id: e.pointerId, x, y });
+    const r = step(stroke, { type, id: e.pointerId, x, y });
     stroke = r.stroke;
     // A lift or cancel always reports, even as 'none', so the page can drop a stale preview.
     if (r.effect.type !== 'none' || type === 'up' || type === 'cancel') handlers.onEffect(r.effect);
@@ -60,9 +60,9 @@ export function wireInput(canvas, getState, handlers) {
       canvas.removeEventListener('pointercancel', onCancel);
       canvas.removeEventListener('contextmenu', onContext);
     },
-    // Called when the puzzle changes (picker, reset) so no stroke straddles two boards.
+    // Called when the board changes (picker, reset, undo) so no stroke straddles two boards.
     reset() {
-      stroke = initialStroke;
+      stroke = undefined;
     },
   };
 }
