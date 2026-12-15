@@ -3,9 +3,12 @@
 //
 // Settings: {"v":2,"grid":false,"circles":false,"size":7,"difficulty":"easy"}
 // One record per level (size and difficulty):
-//   {"v":2,"size":7,"difficulty":"easy","puzzle":{...},"bridges":[[a,b,n],...],"recent":["..."]}
+//   {"v":2,"size":7,"difficulty":"easy","puzzle":{...},"bridges":[[a,b,n],...],"shown":["..."]}
 // The whole puzzle is stored, so a later change to the generator cannot swap the
 // board under saved bridges. Version 1 data used other keys and is ignored.
+// `shown` lists the pool boards already seen at this level (see ui/pool_session.js).
+// A record from before the pool has `recent` instead: its puzzle and bridges load
+// as before, and `shown` starts empty.
 //
 // The readers never throw, whatever text they are given.
 
@@ -14,7 +17,7 @@ import { eligiblePairs, pairKey } from './bridges/rules.js';
 import { SIZES, DIFFICULTIES } from './bridges/difficulty.js';
 
 export const SAVE_VERSION = 2;
-export const RECENT_LIMIT = 20;
+export const SHOWN_LIMIT = 50;
 const MAX_BRIDGES = 400;
 
 export const SETTINGS_KEY = `puzzles.bridges.v${SAVE_VERSION}.settings`;
@@ -58,14 +61,14 @@ export function readSettings(text) {
   return out;
 }
 
-export function serialiseLevel({ size, difficulty }, { puzzle, bridges, recent = [] }) {
+export function serialiseLevel({ size, difficulty }, { puzzle, bridges, shown = [] }) {
   return JSON.stringify({
     v: SAVE_VERSION,
     size,
     difficulty,
     puzzle,
     bridges: canonicalBridges(bridges).map((b) => [b.a, b.b, b.count]),
-    recent: recent.slice(-RECENT_LIMIT),
+    shown: shown.slice(-SHOWN_LIMIT),
   });
 }
 
@@ -86,7 +89,7 @@ function readBridges(list, puzzle) {
   return canonicalBridges(out);
 }
 
-// {ok: true, puzzle, bridges, recent, bridgesLost} or {ok: false, reason}.
+// {ok: true, puzzle, bridges, shown, bridgesLost} or {ok: false, reason}.
 // A good puzzle with bad bridges keeps the puzzle and sets bridgesLost.
 export function readLevel(text, { size, difficulty }) {
   const fail = (reason) => ({ ok: false, reason });
@@ -99,6 +102,6 @@ export function readLevel(text, { size, difficulty }) {
   if (!Array.isArray(puzzle.islands) || puzzle.islands.length > size * size) return fail('bad-puzzle');
   if (validate(puzzle).length > 0) return fail('bad-puzzle');
   const bridges = readBridges(data.bridges, puzzle);
-  const recent = Array.isArray(data.recent) ? data.recent.filter((s) => typeof s === 'string').slice(-RECENT_LIMIT) : [];
-  return { ok: true, puzzle, bridges: bridges ?? [], recent, bridgesLost: bridges === null };
+  const shown = Array.isArray(data.shown) ? data.shown.filter((s) => typeof s === 'string').slice(-SHOWN_LIMIT) : [];
+  return { ok: true, puzzle, bridges: bridges ?? [], shown, bridgesLost: bridges === null };
 }

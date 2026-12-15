@@ -1,5 +1,6 @@
 // Seeded Bridges puzzle generator (our own). Pure: no DOM, no Three.js, no
-// clock. The same (size, difficulty, seed) gives the same puzzle.
+// clock. The same (size, difficulty, seed) gives the same puzzle. The game does
+// not call it: tools/generate_bridges.mjs writes the committed pool from it.
 //
 // Each attempt grows a random solution (islands joined by bridges, never two
 // islands in orthogonally neighbouring cells), takes the island numbers from it,
@@ -92,18 +93,6 @@ export function randomLayout(rng, size) {
     if (free && rng() < pExtra) join(p, q);
   }
   return ordered.map(({ x, y, n }) => ({ x, y, n }));
-}
-
-// Like generate(), but never returns a layout whose signature is in `avoid`:
-// it moves on to the next seed instead.
-export function generateFresh({ size, difficulty, seed }, avoid = [], { maxSeeds = 50, make = generate } = {}) {
-  const seen = new Set(avoid);
-  let s = seed >>> 0;
-  for (let k = 0; k < maxSeeds; k++, s = (s + 1) >>> 0) {
-    const r = make({ size, difficulty, seed: s });
-    if (r.ok && !seen.has(signature(r.puzzle))) return r;
-  }
-  return { ok: false, reason: 'no-fresh-puzzle' };
 }
 
 // Returns {ok: true, puzzle, tier, attempts} or {ok: false, reason, attempts}.

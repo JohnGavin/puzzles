@@ -3,7 +3,7 @@
 // pools are passed in.
 
 import { check as checkBridges } from '../core/bridges/rules.js';
-import { SIZES, DIFFICULTIES } from '../core/bridges/difficulty.js';
+import { POOL_SIZES as BRIDGES_SIZES, POOL_LEVELS as BRIDGES_LEVELS, nearestLevel as nearestBridges } from '../core/bridges/pool.js';
 import * as bridgesSave from '../core/save.js';
 import { check as checkPearls } from '../core/pearls/rules.js';
 import * as pearlsSave from '../core/pearls/save.js';
@@ -17,7 +17,7 @@ import { layoutShapes } from './shapes_layout.js';
 import { buildShapesView, shapesStatusText, DOES_NOT_FIT } from './shapes_viewmodel.js';
 import { strokeEvent, initialStroke, cycleBridge } from '../input/logic.js';
 import { pearlStroke, initialPearlStroke } from '../input/pearls_logic.js';
-import { createSession } from './session.js';
+import { createBridgesSession } from './bridges_session.js';
 import { createPearlsSession } from './pearls_session.js';
 import { buildView, statusText, refusalText } from './viewmodel.js';
 import { buildPearlsView, pearlsStatusText } from './pearls_viewmodel.js';
@@ -30,34 +30,25 @@ export const readGame = (text) => (GAME_IDS.includes(text) ? text : 'bridges');
 //   next     the new state to commit (one undo step)
 //   preview  what to show while a drag is in progress (null: nothing)
 
-function bridgesGame({ get, set, newSeed, make }) {
-  const session = createSession({ get, set, newSeed, ...(make ? { make } : {}) });
+function bridgesGame({ get, set, bridgesPool }) {
+  const session = createBridgesSession({ get, set, pool: bridgesPool });
   return {
     id: 'bridges',
     title: 'Bridges',
-    sizes: SIZES,
-    levels: DIFFICULTIES,
+    sizes: BRIDGES_SIZES,
+    levels: BRIDGES_LEVELS,
     hasCircles: true,
-    generates: true, // slow enough to show a message first
+    noneLabel: 'none found',
     empty: [],
     readSettings: () => bridgesSave.readSettings(get(bridgesSave.SETTINGS_KEY)),
     writeSettings: (s) => set(bridgesSave.SETTINGS_KEY, bridgesSave.serialiseSettings(s)),
-    available: () => true,
-    nearest: (level) => level,
-    canReset: () => true,
-    resume(level) {
-      const e = session.resume(level);
-      return e && { puzzle: e.puzzle, state: e.bridges, note: e.note };
-    },
-    open(level) {
-      const e = session.open(level);
-      return { puzzle: e.puzzle, state: e.bridges, note: e.note };
-    },
-    fresh(level) {
-      const e = session.fresh(level);
-      return { puzzle: e.puzzle, state: e.bridges, note: e.note };
-    },
-    save: (level, state) => session.saveBridges(level, state),
+    available: (level) => session.count(level) > 0,
+    nearest: (level) => nearestBridges(bridgesPool, level) ?? level,
+    canReset: (level) => session.count(level) > 1,
+    resume: session.resume,
+    open: session.open,
+    fresh: session.fresh,
+    save: session.save,
     blank: ({ size }) => ({ width: size, height: size, islands: [] }),
     check: (puzzle, state) => checkBridges(puzzle, state),
     view: (puzzle, state, result, extras) => buildView(puzzle, state, result, extras),
@@ -89,7 +80,6 @@ function pearlsGame({ get, set, pool }) {
     sizes: POOL_SIZES,
     levels: POOL_LEVELS,
     hasCircles: false,
-    generates: false,
     empty: pearlsSave.EMPTY_STATE,
     readSettings: () => pearlsSave.readSettings(get(pearlsSave.SETTINGS_KEY)),
     writeSettings: (s) => set(pearlsSave.SETTINGS_KEY, pearlsSave.serialiseSettings(s)),
@@ -124,7 +114,6 @@ function shapesGame({ get, set, shapesPool }) {
     levels: shapesPools.POOL_LEVELS,
     hasCircles: false,
     hasGrid: false, // the squares are always drawn
-    generates: false,
     pixels: true, // pointer events in canvas pixels; the canvas fills the screen
     noneLabel: 'none found',
     empty: shapesSave.EMPTY_STATE,
@@ -156,7 +145,7 @@ function shapesGame({ get, set, shapesPool }) {
   };
 }
 
-// {get, set, newSeed, pool, shapesPool, make?} -> {bridges, pearls, shapes}
+// {get, set, bridgesPool, pool (Pearls), shapesPool} -> {bridges, pearls, shapes}
 export function createGames(deps) {
   return { bridges: bridgesGame(deps), pearls: pearlsGame(deps), shapes: shapesGame(deps) };
 }

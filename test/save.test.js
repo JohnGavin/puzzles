@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SAVE_VERSION,
-  RECENT_LIMIT,
+  SHOWN_LIMIT,
   SETTINGS_KEY,
   DEFAULT_SETTINGS,
   levelKey,
@@ -53,21 +53,29 @@ test('canonicalBridges: endpoint order fixed, sorted, zero counts dropped', () =
   assert.deepEqual(out, BRIDGES);
 });
 
-test('level round trip keeps puzzle, bridges and the recent list', () => {
-  const text = serialiseLevel(LEVEL, { puzzle: SQUARE, bridges: BRIDGES, recent: ['a', 'b'] });
+test('level round trip keeps puzzle, bridges and the shown list', () => {
+  const text = serialiseLevel(LEVEL, { puzzle: SQUARE, bridges: BRIDGES, shown: ['a', 'b'] });
   const back = readLevel(text, LEVEL);
   assert.equal(back.ok, true);
   assert.deepEqual(back.puzzle, SQUARE);
   assert.deepEqual(back.bridges, BRIDGES);
-  assert.deepEqual(back.recent, ['a', 'b']);
+  assert.deepEqual(back.shown, ['a', 'b']);
   assert.equal(back.bridgesLost, false);
 });
 
-test('the recent list is capped, newest kept', () => {
-  const recent = Array.from({ length: RECENT_LIMIT + 5 }, (_, i) => `s${i}`);
-  const back = readLevel(serialiseLevel(LEVEL, { puzzle: SQUARE, bridges: [], recent }), LEVEL);
-  assert.equal(back.recent.length, RECENT_LIMIT);
-  assert.equal(back.recent.at(-1), `s${RECENT_LIMIT + 4}`);
+test('the shown list is capped, newest kept', () => {
+  const shown = Array.from({ length: SHOWN_LIMIT + 5 }, (_, i) => `s${i}`);
+  const back = readLevel(serialiseLevel(LEVEL, { puzzle: SQUARE, bridges: [], shown }), LEVEL);
+  assert.equal(back.shown.length, SHOWN_LIMIT);
+  assert.equal(back.shown.at(-1), `s${SHOWN_LIMIT + 4}`);
+});
+
+test('a record from before the pool (with `recent`, no `shown`) still loads', () => {
+  const old = JSON.stringify({ v: 2, size: 5, difficulty: 'easy', puzzle: SQUARE, bridges: [[0, 1, 1]], recent: ['x'] });
+  const back = readLevel(old, LEVEL);
+  assert.equal(back.ok, true);
+  assert.deepEqual(back.bridges, [{ a: 0, b: 1, count: 1 }]);
+  assert.deepEqual(back.shown, []);
 });
 
 const good = JSON.parse(serialiseLevel(LEVEL, { puzzle: SQUARE, bridges: BRIDGES }));

@@ -4,6 +4,7 @@
 
 import pool from '../data/pearls_pool.json' with { type: 'json' };
 import shapesPool from '../data/shapes_pool.json' with { type: 'json' };
+import bridgesPool from '../data/bridges_pool.json' with { type: 'json' };
 import { createBoard } from './render/board.js';
 import { wireInput } from './input/wire.js';
 import { createHistory, push, undo, redo, canUndo, canRedo } from './core/history.js';
@@ -43,22 +44,16 @@ function storageSet(key, value) {
   }
 }
 
-function newSeed() {
-  if (window.crypto?.getRandomValues) return window.crypto.getRandomValues(new Uint32Array(1))[0];
-  return Math.floor(Math.random() * 4294967296);
-}
-
 // ---- state ------------------------------------------------------------------
-const games = createGames({ get: storageGet, set: storageSet, newSeed, pool, shapesPool });
+const games = createGames({ get: storageGet, set: storageSet, pool, shapesPool, bridgesPool });
 let game = games[readGame(storageGet(GAME_KEY))];
 let settings = game.readSettings();
-let puzzle = null; // null while a puzzle is being generated
+let puzzle = null; // null when this size and level has no puzzle
 let history = createHistory(game.empty);
 let checked = false;
 let preview = null;
 let flash = null;
 let flashTimer = 0;
-let pending = 0;
 let board = null;
 let input = null;
 
@@ -146,28 +141,13 @@ function show(entry) {
   announce(entry.note ?? undefined);
 }
 
-// Shows this level's puzzle, getting one if there is none (or if `reset`).
+// Shows this level's puzzle, taking the next one from the pool if `reset`.
 function load({ reset = false } = {}) {
-  const ticket = ++pending;
   const wanted = level();
-  const current = game;
   game.writeSettings(settings);
   storageSet(GAME_KEY, game.id);
   sizeBoard();
-  const get = () => (reset ? current.fresh(wanted) : current.open(wanted));
-  const stored = reset ? null : current.resume(wanted);
-  if (stored) return show(stored);
-  if (!current.generates) return show(get());
-  puzzle = null;
-  history = createHistory(current.empty);
-  dropTransient();
-  render();
-  setStatus('Generating a puzzle...');
-  // A short delay lets the status paint before the generator blocks the thread.
-  window.setTimeout(() => {
-    if (ticket !== pending) return; // the game or level changed meanwhile
-    show(get());
-  }, 30);
+  show(reset ? game.fresh(wanted) : game.open(wanted));
 }
 
 // ---- board size -------------------------------------------------------------
