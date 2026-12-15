@@ -12,6 +12,9 @@ import { solve } from './solver.js';
 import { reasoningTier, TIERS } from './difficulty.js';
 import { FORMAT_VERSION, GENRE, MAX_SEED } from '../format.js';
 import { eligiblePairs } from './rules.js';
+import { signature } from './pool.js';
+
+export { signature };
 
 export const GENERATOR_VERSION = 'bridges-gen-1';
 export const NODE_BUDGET = 2000;
@@ -89,13 +92,6 @@ export function randomLayout(rng, size) {
     if (free && rng() < pExtra) join(p, q);
   }
   return ordered.map(({ x, y, n }) => ({ x, y, n }));
-}
-
-// What the player sees: two puzzles with the same signature are the same puzzle,
-// whatever seed made them.
-export function signature(puzzle) {
-  const islands = puzzle.islands.map((i) => `${i.x},${i.y},${i.n}`).sort();
-  return `${puzzle.width}x${puzzle.height}:${islands.join(';')}`;
 }
 
 // Like generate(), but never returns a layout whose signature is in `avoid`:
