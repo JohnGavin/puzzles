@@ -54,3 +54,10 @@ export function reasoningTier(puzzle) {
     else return 4;
   }
 }
+
+// 'easy', 'medium' or 'hard' by reasoningTier(), or null when the puzzle has no
+// solution. `puzzle` must be valid.
+export function difficultyLabel(puzzle) {
+  const tier = reasoningTier(puzzle);
+  return DIFFICULTIES.find((d) => TIERS[d].includes(tier)) ?? null;
+}

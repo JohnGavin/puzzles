@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generate, generateFresh, signature, NODE_BUDGET } from '../src/core/bridges/generator.js';
+import { generate, signature, NODE_BUDGET } from '../src/core/bridges/generator.js';
 import { reasoningTier, SIZES, DIFFICULTIES, TIERS } from '../src/core/bridges/difficulty.js';
 import { solve, createModel } from '../src/core/bridges/solver.js';
 import { validate } from '../src/core/format.js';
@@ -122,17 +122,6 @@ test('options outside the supported set throw', () => {
 test('an exhausted attempt budget is reported, not hidden', () => {
   const r = generate({ size: 5, difficulty: 'hard', seed: 1 }, { maxAttempts: 1 });
   assert.deepEqual(r, { ok: false, reason: 'no-puzzle-found', attempts: 1 });
-});
-
-test('generateFresh skips a layout to avoid, even when another seed makes it', () => {
-  const first = generate({ size: 5, difficulty: 'easy', seed: 10 });
-  const other = generate({ size: 5, difficulty: 'easy', seed: 500 });
-  // A generator where seeds 10 and 11 give the same layout.
-  const make = ({ seed }) => (seed <= 11 ? first : other);
-  const r = generateFresh({ size: 5, difficulty: 'easy', seed: 10 }, [signature(first.puzzle)], { make });
-  assert.equal(signature(r.puzzle), signature(other.puzzle));
-  const none = generateFresh({ size: 5, difficulty: 'easy', seed: 10 }, [signature(first.puzzle)], { make: () => first });
-  assert.equal(none.ok, false);
 });
 
 test('signature ignores island order and the seed', () => {

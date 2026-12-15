@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Bridges: a committed pool
+
+- `data/bridges_pool.json` from `tools/generate_bridges.mjs` (seeded, node budgets only; `--check` compares byte for byte): five boards for each of 5, 7, 9, 11 at easy, medium and hard, each decided to have one solution and graded by `difficulty.js`.
+- The page plays Bridges from the pool through the shared `pool_session.js` (`src/ui/bridges_session.js`). Reset steps through the five boards and says when it repeats. A level with no board is greyed out ("none found").
+- Saved progress keeps its keys: records from before the pool load as before; `recent` is replaced by `shown`.
+- Removed the in-browser generation path (`ui/session.js`, `generateFresh`, the "Generating" status). `generate()` stays: the pool tool uses it and `generator.test.js` covers it.
+- Device checklist: M2 items 12 and 18 reworded (Reset order, no generation wait); all items stay NOT YET RUN.
+
 ### Shapes: a third game
 
 - Fit every piece into an n by n board (5 to 8); pieces are never turned. Drag from a tray, with a floating piece and a snapped preview; tap or drag off to return one.

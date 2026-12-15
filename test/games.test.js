@@ -79,7 +79,7 @@ test('Pearls: Reset goes through the pool, never the one on screen, and says whe
 });
 
 test('Pearls: resume works with storage blocked, and a board no longer in the pool is kept', () => {
-  const blocked = createGames({ get: () => null, set: () => {}, newSeed: () => 1, pool }).pearls;
+  const blocked = createGames({ get: () => null, set: () => {}, pool }).pearls;
   blocked.open(LEVEL);
   blocked.save(LEVEL, { lines: ['0,0|1,0'], marks: [] });
   assert.deepEqual(blocked.open(LEVEL).state.lines, ['0,0|1,0']);

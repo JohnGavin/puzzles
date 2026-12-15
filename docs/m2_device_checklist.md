@@ -29,13 +29,13 @@ Device, OS and browser version: ______________________
 | 9 | Tab switch / app switch and return: the board is still there and still responds | NOT YET RUN | NOT YET RUN |
 | 10 | Undo and Redo work, and are disabled when there is nothing to undo or redo | NOT YET RUN | NOT YET RUN |
 | 11 | Clear empties the board; Undo brings it back | NOT YET RUN | NOT YET RUN |
-| 12 | Reset gives a different puzzle at the same size and level, with an empty board; several Resets in a row do not repeat | NOT YET RUN | NOT YET RUN |
+| 12 | Reset gives the next of the level's five puzzles ("Puzzle 2 of 5", and so on), with an empty board; after the fifth, the status line says it is a repeat | NOT YET RUN | NOT YET RUN |
 | 13 | Reload the page: same puzzle and bridges. Switch size or level and back: same puzzle and bridges | NOT YET RUN | NOT YET RUN |
 | 14 | Grid lines and Circles are off at first; each toggles on its own and stays as set after a reload | NOT YET RUN | NOT YET RUN |
 | 15 | Numbers are big enough to read at arm's length; bridges (also double ones) stop short of them, with circles on and off | NOT YET RUN | NOT YET RUN |
 | 16 | Solve a puzzle: the status line reads "Solved", the numbers turn green (and the circles, if on) | NOT YET RUN | NOT YET RUN |
 | 17 | 11x11 (cells about 34 CSS px on a 390 px screen): islands, including diagonal neighbours, can be hit with a thumb without mistakes; bridges can be tapped | NOT YET RUN | NOT YET RUN |
-| 18 | Every size (5, 7, 9, 11) at easy, medium and hard loads; "Generating a puzzle..." never lasts more than about a second | NOT YET RUN | NOT YET RUN |
+| 18 | Every size (5, 7, 9, 11) at easy, medium and hard loads at once (no "Generating" wait) | NOT YET RUN | NOT YET RUN |
 | 19 | Dark mode: switch the phone to dark mode; colours follow, bridges and numbers (including red and green) stay readable | NOT YET RUN | NOT YET RUN |
 | 20 | Reduced motion on: nothing animates | NOT YET RUN | NOT YET RUN |
 | 21 | WebGL missing (optional, desktop only: disable hardware acceleration): a visible message replaces the board | NOT YET RUN | NOT YET RUN |
