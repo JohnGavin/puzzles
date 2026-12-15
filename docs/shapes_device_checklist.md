@@ -30,6 +30,21 @@ Device, OS and browser version: ______________________
 | 18 | Rotate and switch apps: the screen is laid out again and still responds | NOT YET RUN | NOT YET RUN |
 | 19 | Screen reader: the lists are named Game, Size and Level; the status line is announced after a move | NOT YET RUN | NOT YET RUN |
 
+## Help button (added with the "?" popup; all three games)
+
+Status of every item below: **NOT YET RUN**. Repeat on Bridges, Pearls and Shapes.
+
+| # | Check | iPhone Safari | Android Chrome |
+|---|-------|---------------|----------------|
+| H1 | The "?" button is the last button in the row, easy to hit with a thumb, and "Check" still reads fully | NOT YET RUN | NOT YET RUN |
+| H2 | Tap "?": the popup opens with the current game's help, readable without scrolling or with only a short scroll | NOT YET RUN | NOT YET RUN |
+| H3 | Tap "Close": it closes; the board still works at once | NOT YET RUN | NOT YET RUN |
+| H4 | Dragging or swiping on the dark area behind the popup does not scroll or move the page or the board | NOT YET RUN | NOT YET RUN |
+| H5 | Light and dark mode: text and Close are readable | NOT YET RUN | NOT YET RUN |
+| H6 | The popup never opens by itself, also on a first visit | NOT YET RUN | NOT YET RUN |
+| H7 | Screen reader: "Help" button announced; the popup is announced as a dialog named "How to play ..."; focus starts on Close and returns to "?" afterwards | NOT YET RUN | NOT YET RUN |
+| H8 | Rotate the phone with the popup open: it stays on screen and Close is reachable | NOT YET RUN | NOT YET RUN |
+
 ## Result
 
 Record pass or fail per item, and any notes, in the pull request. Do not change "NOT YET RUN" to a pass without running the item on the device.

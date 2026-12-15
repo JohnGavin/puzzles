@@ -10,6 +10,7 @@ import { wireInput } from './input/wire.js';
 import { createHistory, push, undo, redo, canUndo, canRedo } from './core/history.js';
 import { MARGIN } from './core/view.js';
 import { createGames, readGame, GAME_KEY } from './ui/games.js';
+import { createHelp } from './ui/help.js';
 
 const FLASH_MS = 700;
 
@@ -205,6 +206,16 @@ function showGame() {
 // ---- boot -------------------------------------------------------------------
 for (const g of Object.values(games)) els.game.add(new Option(g.title, g.id));
 showGame();
+const help = createHelp(
+  {
+    opener: document.getElementById('help-open'),
+    dialog: document.getElementById('help'),
+    title: document.getElementById('help-title'),
+    body: document.getElementById('help-body'),
+    close: document.getElementById('help-close'),
+  },
+  () => game.id,
+);
 
 try {
   board = createBoard(els.board, currentView().view);
@@ -228,6 +239,7 @@ if (board) {
 
   els.game.addEventListener('change', () => {
     game = games[readGame(els.game.value)];
+    help.setGame(game.id);
     showGame();
     load();
   });

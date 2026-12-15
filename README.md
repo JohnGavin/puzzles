@@ -50,6 +50,10 @@ Every puzzle comes from our own seeded generator and is kept only when the solve
 
 `data/bridges_pool.json` holds five boards for each of 5, 7, 9 and 11 at easy, medium and hard, written by `node tools/generate_bridges.mjs` (our own seeded generator, `src/core/bridges/generator.js`; under a second on a laptop). `node tools/generate_bridges.mjs --check` rebuilds it and compares byte for byte. A board is kept only when the solver decides exactly one solution within a node budget (never a time limit) and the grading in `difficulty.js` gives the level's name. `npm test` re-proves every committed board and rebuilds the first board of each level from its seed. Reset steps through the five boards of a level in order and says when one is a repeat. A size and level with no board would be greyed out in the Level list, never filled from another level. Bridges progress saved before the pool keeps its keys and loads as before.
 
+## Help
+
+The **?** button (last in the row of buttons) opens a short how-to-play popup for the game you are on; it never opens by itself. The text, one entry per game, is in `src/ui/help_text.js`.
+
 ## Controls (Pearls)
 
 Drag from cell to cell to draw the loop; drag back over a line to erase it. Tap near the edge between two cells to mark "no line here" with an x; tap again to remove it (a tap on a line removes the line). A second finger abandons the drag. One drag is one Undo step.
