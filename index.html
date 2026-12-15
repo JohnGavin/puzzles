@@ -75,7 +75,7 @@
         flex-wrap: wrap;
         gap: 8px;
         align-items: center;
-        padding: 8px 12px;
+        padding: 8px;
       }
       /* `display` rules below would otherwise override the hidden attribute. */
       [hidden] {
@@ -152,28 +152,38 @@
       #message[hidden] {
         display: none;
       }
-      /* Shapes needs the height for the board and tray: one row of lists, the
-         title and list names kept for screen readers only. */
-      body[data-game='shapes'] :is(h1, .name) {
+      /* Vertical space goes to the board: the title and the list names are kept
+         for screen readers only (the Game list already shows the game), and the
+         lists and toggles share one row that must not wrap. */
+      :is(h1, .name) {
         position: absolute;
         width: 1px;
         height: 1px;
         overflow: hidden;
         clip-path: inset(50%);
       }
-      body[data-game='shapes'] .bar:not(.actions) {
+      .bar:not(.actions) {
         flex-wrap: nowrap;
+        gap: 4px;
       }
-      body[data-game='shapes'] .bar label:has(select) {
-        flex: 1 1 auto;
+      .bar label:has(select) {
+        flex: 0 1 auto;
         min-width: 0;
       }
-      body[data-game='shapes'] .bar label:has(#size) {
-        flex: 0 0 84px;
-      }
-      body[data-game='shapes'] .bar select {
+      .bar select {
         width: 100%;
-        padding: 0 6px;
+        padding: 0 4px;
+      }
+      .toggles {
+        gap: 2px;
+      }
+      .toggles label {
+        flex-direction: column;
+        justify-content: center;
+        gap: 0;
+        min-width: 44px;
+        font-size: 13px;
+        line-height: 1.1;
       }
       body[data-game='shapes'] .toggles {
         display: none;
@@ -198,7 +208,7 @@
         <label><span class="name">Size</span> <select id="size"></select></label>
         <label><span class="name">Level</span> <select id="level"></select></label>
         <span class="toggles">
-          <label id="grid-label"><input id="grid" type="checkbox" /> Grid lines</label>
+          <label id="grid-label"><input id="grid" type="checkbox" aria-label="Grid lines" /> Grid</label>
           <label id="circles-label"><input id="circles" type="checkbox" /> Circles</label>
         </span>
       </div>

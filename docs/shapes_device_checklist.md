@@ -44,6 +44,8 @@ Status of every item below: **NOT YET RUN**. Repeat on Bridges, Pearls and Shape
 | H6 | The popup never opens by itself, also on a first visit | NOT YET RUN | NOT YET RUN |
 | H7 | Screen reader: "Help" button announced; the popup is announced as a dialog named "How to play ..."; focus starts on Close and returns to "?" afterwards | NOT YET RUN | NOT YET RUN |
 | H8 | Rotate the phone with the popup open: it stays on screen and Close is reachable | NOT YET RUN | NOT YET RUN |
+| H9 | Top row (all games): Game, Size, Level and the Grid / Circles toggles sit on one row without wrapping, each at least 44 px, and each toggle can be hit first time | NOT YET RUN | NOT YET RUN |
+| H10 | The game name is no longer shown as a heading; the screen reader still announces the Game list, and the page title is the game name | NOT YET RUN | NOT YET RUN |
 
 ## Result
 
