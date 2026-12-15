@@ -34,8 +34,10 @@ export function difficultyLabel(puzzle, options = {}) {
 }
 
 // Returns 1, 2, 3 or 4, or null when the deductions show there is no solution.
-// `puzzle` must be valid (see format.validate).
-export function reasoningTier(puzzle) {
+// `puzzle` must be valid (see format.validate). With `limit` below 4 it may stop
+// early and return a number above `limit` (not the exact tier) as soon as it
+// knows the tier exceeds it; the generator uses that to save work.
+export function reasoningTier(puzzle, limit = 4) {
   const model = createModel(puzzle);
   const dom = new Uint8Array(model.edgeCount);
 
@@ -64,8 +66,15 @@ export function reasoningTier(puzzle) {
     }
     const step = model.whole(dom);
     if (step === null) return null;
-    if (step) tier = Math.max(tier, 2);
-    else if (refute()) tier = Math.max(tier, 3);
-    else return 4;
+    if (step) {
+      tier = Math.max(tier, 2);
+      if (tier > limit) return tier;
+    } else if (limit < 3) {
+      return 3;
+    } else if (refute()) {
+      tier = Math.max(tier, 3);
+    } else {
+      return 4;
+    }
   }
 }

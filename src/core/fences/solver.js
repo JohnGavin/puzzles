@@ -53,9 +53,6 @@ export function createModel(puzzle, topology = dotsFor(puzzle)) {
     const { x, y } = parseCell(cell);
     return { edges: cellSides(topology, x, y).map((e) => edgeNo.get(e)), n };
   });
-  // Clues that an edge counts towards.
-  const cluesOf = Array.from({ length: E }, () => []);
-  clues.forEach((c, k) => c.edges.forEach((e) => cluesOf[e].push(k)));
 
   function local(dom) {
     let changed = true;
@@ -267,7 +264,9 @@ export function createModel(puzzle, topology = dotsFor(puzzle)) {
 
   const segment = (e) => ({ a: ids[ends[e][0]], b: ids[ends[e][1]] });
 
-  return { edgeCount: E, segment, local, whole, propagate, branchEdge, cluesOf };
+  const edgeOf = (id) => edgeNo.get(id);
+
+  return { edgeCount: E, segment, edgeOf, local, whole, propagate, branchEdge };
 }
 
 export function solve(puzzle, options = {}) {
@@ -278,6 +277,9 @@ export function solve(puzzle, options = {}) {
   // Test-only: lets a test build a solver that stops early and prove the
   // agreement test notices. Real callers leave it alone.
   const solutionLimit = options._solutionLimit === undefined ? 2 : options._solutionLimit;
+  // Test-only: edge ids that start ruled out, to look for a second loop that
+  // avoids an edge of the first.
+  const forbidden = options._forbid ?? [];
 
   if (validate(puzzle).length > 0) {
     return { count: null, status: 'indeterminate', nodes: 0, depth: 0, reason: 'invalid-puzzle' };
@@ -318,7 +320,9 @@ export function solve(puzzle, options = {}) {
     }
   }
 
-  search(new Uint8Array(model.edgeCount), 0);
+  const start = new Uint8Array(model.edgeCount);
+  for (const id of forbidden) start[model.edgeOf(id)] = NONE;
+  search(start, 0);
 
   if (aborted) return { count: null, status: 'indeterminate', nodes, depth, reason: 'node-budget' };
   if (found === 0) return { count: 0, status: 'decided', nodes, depth };
