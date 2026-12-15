@@ -1,8 +1,8 @@
 # puzzles
 
-A phone-first web prototype of two grid logic puzzles, **Pearls** (a single closed loop through marked cells; the Masyu rules) and **Bridges** (connect numbered islands; the Hashiwokakero rules), drawn with Three.js. Genre names appear only in docs; the UI says "Pearls" and "Bridges".
+A phone-first web prototype of three grid logic games, drawn with Three.js: **Pearls** (a single closed loop through marked cells; the Masyu rules), **Bridges** (connect numbered islands; the Hashiwokakero rules) and **Shapes** (fit every piece into a square board). Genre names appear only in docs; the UI says "Pearls", "Bridges" and "Shapes".
 
-The design is in [issue #1](../../issues/1). Status: milestone M4. Both games are playable at 5x5, 7x7, 9x9 and 11x11, chosen with the Game list. Bridges boards are generated on the device (easy, medium, hard). Pearls boards (easy, medium, hard, expert) come from a committed pool, five per size and level; there is no on-device Pearls generator yet. Real-device acceptance is pending: see `docs/m2_device_checklist.md` and `docs/m4_device_checklist.md`.
+The design is in [issue #1](../../issues/1). Status: milestone M4. Bridges and Pearls are playable at 5x5, 7x7, 9x9 and 11x11, and Shapes at 5x5 to 8x8, chosen with the Game list. Bridges boards are generated on the device (easy, medium, hard). Pearls boards (easy, medium, hard, expert) come from a committed pool, five per size and level; there is no on-device Pearls generator yet. Real-device acceptance is pending: see `docs/m2_device_checklist.md` and `docs/m4_device_checklist.md`.
 
 **Play:** the site is live on GitHub Pages. `.github/workflows/pages.yml` publishes `dist/` on every push to `main`, and each run of it shows the address.
 
@@ -50,13 +50,28 @@ Every puzzle comes from our own seeded generator and is kept only when the solve
 
 Drag from cell to cell to draw the loop; drag back over a line to erase it. Tap near the edge between two cells to mark "no line here" with an x; tap again to remove it (a tap on a line removes the line). A second finger abandons the drag. One drag is one Undo step.
 
+## Shapes
+
+Pieces made of squares fill an n by n board exactly, n being 5, 6, 7 or 8. Every piece is used, none overlaps, and pieces are shown the way they must go in: they are never turned or flipped. No score and no timer. Any full fill wins.
+
+**Controls:** drag a piece from the tray; it floats above the finger, with a faint preview where it will land. Dropped where it does not fit, it goes back to the tray. A placed piece can be dragged to move it, or tapped or dragged off the board to return it. A second finger is ignored. One drop is one Undo step.
+
+**Difficulty**, defined in `src/core/shapes/difficulty.js` (a "placement" is one shape at one position):
+
+- **Easy:** forced moves only: a square that only one placement can cover, or a piece with only one position left.
+- **Medium:** also crossing off a placement that would at once leave a square nothing can cover, or a piece with nowhere to go.
+- **Hard:** also supposing a placement, following the consequences, and finding a contradiction.
+- **Expert:** deeper search.
+
+Only a puzzle with exactly one solution gets a level (identical pieces count as one). `data/shapes_pool.json` holds up to five boards per size and level, written by `node tools/generate_shapes.mjs` (our own seeded generator, about 7 minutes on a recent laptop; `--check` rebuilds it and compares byte for byte). Pieces have 2 to 5 squares, except easy boards of 6x6 (up to 6), 7x7 and 8x8 (up to 7). A level the generator could not fill is greyed out in the Level list: expert at 5x5 and 6x6. Easy at 8x8 is thin: only two boards, even with a larger search budget. Real-device acceptance is pending: see `docs/shapes_device_checklist.md`.
+
 ## Layout
 
-- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `topology.js`, `format_common.js`, `format.js`, `view.js`, `history.js`, `save.js`, `rng.js`, `bridges/rules.js`, `bridges/solver.js`, `bridges/difficulty.js`, `bridges/generator.js`, `pearls/format.js`, `pearls/rules.js`, `pearls/solver.js`, `pearls/difficulty.js`, `pearls/save.js`, `pearls/pool.js`).
-- `src/input/`: `logic.js` and `pearls_logic.js` (pure: pointer to grid, stroke machines) and `wire.js` (browser-only Pointer Events).
-- `src/ui/`: `games.js` (pure: what differs between the two games), `viewmodel.js` and `pearls_viewmodel.js` (state to what the renderer draws, status text), `session.js` and `pearls_session.js` (which board each level is on); the page itself is `index.html` and `src/main.js`.
-- `data/`: the Pearls pool.
-- `tools/`: `generate_pearls.mjs` (writes the pool) with `pearls_loops.mjs`; `random_instance.mjs`, a seeded random instance maker (Bridges or Pearls) for the solver cross-checks; `measure_pearls.mjs`, solver timings and node counts.
+- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `topology.js`, `format_common.js`, `format.js`, `view.js`, `history.js`, `save.js`, `rng.js`, `bridges/rules.js`, `bridges/solver.js`, `bridges/difficulty.js`, `bridges/generator.js`, `pearls/format.js`, `pearls/rules.js`, `pearls/solver.js`, `pearls/difficulty.js`, `pearls/save.js`, `pearls/pool.js`, and in `shapes/`: `format.js`, `limits.js`, `rules.js`, `solver.js`, `difficulty.js`, `save.js`, `pool.js`).
+- `src/input/`: `logic.js`, `pearls_logic.js` and `shapes_logic.js` (pure: stroke machines) and `wire.js` (browser-only Pointer Events).
+- `src/ui/`: `games.js` (pure: what differs between the games), `shapes_layout.js` (board and tray positions), `viewmodel.js` and `pearls_viewmodel.js` (state to what the renderer draws, status text), `session.js`, `pool_session.js`, `pearls_session.js` and `shapes_session.js` (which board each level is on); `shapes_viewmodel.js`; the page itself is `index.html` and `src/main.js`.
+- `data/`: the Pearls and Shapes pools.
+- `tools/`: `generate_shapes.mjs` (writes the Shapes pool); `generate_pearls.mjs` (writes the Pearls pool) with `pearls_loops.mjs`; `random_instance.mjs`, a seeded random instance maker (Bridges or Pearls) for the solver cross-checks; `measure_pearls.mjs`, solver timings and node counts.
 - `src/render/`: Three.js renderer.
 - `test/`: `node:test` tests.
 

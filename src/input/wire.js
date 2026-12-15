@@ -1,5 +1,5 @@
 // Browser-only event wiring: Pointer Events (one path for touch, pen and mouse)
-// -> a pure stroke machine (logic.js or pearls_logic.js). Nothing here is
+// -> a pure stroke machine (logic.js, pearls_logic.js or shapes_logic.js). Nothing here is
 // covered by node tests; it is on the manual device checklists (docs/).
 //
 // The board element needs `touch-action: none` (set in the page CSS and again
@@ -9,7 +9,8 @@ import { pointToGrid } from '../core/view.js';
 
 // canvas: the board element.
 // getState(): {metrics, step(stroke, event) -> {stroke, effect}} for the current
-//   moment; `stroke` is undefined before the first event and after reset().
+//   moment, with {pixels: true} instead of metrics when the machine takes canvas
+//   pixels; `stroke` is undefined before the first event and after reset().
 // handlers: {onEffect(effect)} called for every non-'none' effect.
 // Returns {detach(), reset()}.
 export function wireInput(canvas, getState, handlers) {
@@ -17,12 +18,14 @@ export function wireInput(canvas, getState, handlers) {
   let stroke;
 
   function feed(type, e) {
-    const { metrics, step } = getState();
+    const { metrics, pixels, step } = getState();
     let x = 0;
     let y = 0;
     if (type !== 'cancel') {
       const rect = canvas.getBoundingClientRect();
-      const g = pointToGrid(metrics, e.clientX - rect.left, e.clientY - rect.top);
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const g = pixels ? { x: px, y: py } : pointToGrid(metrics, px, py);
       x = g.x;
       y = g.y;
     }
