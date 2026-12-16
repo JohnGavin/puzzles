@@ -10,6 +10,13 @@
 - Removed the in-browser generation path (`ui/session.js`, `generateFresh`, the "Generating" status). `generate()` stays: the pool tool uses it and `generator.test.js` covers it.
 - Device checklist: M2 items 12 and 18 reworded (Reset order, no generation wait); all items stay NOT YET RUN.
 
+### Help button
+
+- A "?" button opens a short how-to-play popup (a native modal dialog) for the current game: goal, rules, controls. Opt-in only; Esc or Close closes it and focus returns to the button.
+- The text is one data module keyed by game id (`src/ui/help_text.js`); `test/help.test.js` fails if a game has none or exceeds 8 lines.
+- One top row for every game: the visible game-name heading is gone (kept for screen readers; the Game list shows it), and Grid and Circles sit beside the Game, Size and Level lists. "Grid lines" is shown as "Grid". Fits 360 px with every target at least 44 px.
+- Help items added to `docs/shapes_device_checklist.md`, every item NOT YET RUN.
+
 ### Shapes: a third game
 
 - Fit every piece into an n by n board (5 to 8); pieces are never turned. Drag from a tray, with a floating piece and a snapped preview; tap or drag off to return one.
