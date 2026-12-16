@@ -46,4 +46,16 @@ export const HELP = Object.freeze({
       'Drag a placed piece to move it. Tap it, or drag it off the board, to return it to the tray.',
     ],
   },
+  fences: {
+    goal: 'Draw one closed loop from dot to dot so that every number is right.',
+    rules: [
+      'A number is how many of the four sides of its cell the loop uses.',
+      'A cell with no number can have any number of its sides used.',
+      'The loop never branches or crosses itself, and there is only one loop.',
+    ],
+    controls: [
+      'Drag from dot to dot to draw. Drag back over a line to erase it.',
+      'Tap between two dots: a line, then an x (no line here), then empty again.',
+    ],
+  },
 });
