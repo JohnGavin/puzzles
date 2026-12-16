@@ -5,6 +5,7 @@
 import pool from '../data/pearls_pool.json' with { type: 'json' };
 import shapesPool from '../data/shapes_pool.json' with { type: 'json' };
 import bridgesPool from '../data/bridges_pool.json' with { type: 'json' };
+import fencesPool from '../data/fences_pool.json' with { type: 'json' };
 import { createBoard } from './render/board.js';
 import { wireInput } from './input/wire.js';
 import { createHistory, push, undo, redo, canUndo, canRedo } from './core/history.js';
@@ -46,7 +47,7 @@ function storageSet(key, value) {
 }
 
 // ---- state ------------------------------------------------------------------
-const games = createGames({ get: storageGet, set: storageSet, pool, shapesPool, bridgesPool });
+const games = createGames({ get: storageGet, set: storageSet, pool, shapesPool, bridgesPool, fencesPool });
 let game = games[readGame(storageGet(GAME_KEY))];
 let settings = game.readSettings();
 let puzzle = null; // null when this size and level has no puzzle
@@ -159,7 +160,7 @@ const MIN_FLAT_HEIGHT = 360; // room for the fullest tray; below this the page s
 function sizeBoard() {
   const { style } = els.board;
   if (!game.pixels) {
-    const side = level().size + MARGIN;
+    const side = level().size + (game.extraCells ?? 0) + MARGIN;
     style.height = '';
     style.aspectRatio = `${side} / ${side}`;
     return;

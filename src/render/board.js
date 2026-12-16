@@ -16,6 +16,7 @@ import {
 // Cap at 3 (was 2): on a 2.875x phone a cap of 2 upscaled the canvas and blurred the
 // island numbers (owner's phone test, #1). 3 covers current phones at native sharpness.
 const MAX_DPR = 3;
+const CLUE_EM = 0.6; // font size of a Fences number, in cells
 
 export function readTheme(el = document.documentElement) {
   const css = getComputedStyle(el);
@@ -42,13 +43,13 @@ function cappedDpr() {
 
 // Crisp text: draw onto a canvas one cell wide in device pixels (so it is shown
 // 1:1), use it as a texture.
-function numberTexture(text, color, size) {
+function numberTexture(text, color, size, em) {
   const c = document.createElement('canvas');
   c.width = size;
   c.height = size;
   const g = c.getContext('2d');
   g.fillStyle = color;
-  g.font = `700 ${Math.round(size * NUMBER_EM)}px system-ui, sans-serif`;
+  g.font = `700 ${Math.round(size * em)}px system-ui, sans-serif`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillText(String(text), size / 2, size / 2 + size * 0.04);
@@ -62,7 +63,10 @@ function numberTexture(text, color, size) {
 // view: {
 //   width, height, showGrid, showCircles,
 //   pearls: [{x, y, color: 'white'|'black', bad?}],
-//   dots: [{x, y}],                               // Pearls: cell centres
+//   dots: [{x, y}],                               // Pearls: cell centres; Fences: corners
+//   dotTone: 'ink',                               // Fences: the dots are the board
+//   clues: [{x, y, n, tone: 'text'|'good'|'bad'}], // Fences: numbers in cells
+//   rings: [{x, y}],                              // Fences: a branching dot
 //   lines: [{from, to, tone: 'line'|'bad'|'good'}],
 //   marks: [{x, y}],                              // "no line here"
 //   islands: [{x, y, n, state: 'ok'|'bad', tone: 'text'|'good'|'bad'}],
@@ -87,7 +91,7 @@ export function createBoard(canvas, initialView, onFirstFrame) {
   let theme = readTheme();
   let queued = false;
   let firstFrameDone = false;
-  const textures = new Map(); // `${n}|${color}` -> texture, rebuilt when theme or cell size changes
+  const textures = new Map(); // `${n}|${color}|${em}` -> texture, rebuilt when theme or cell size changes
   let texturePx = 0;
   let builtFor = null; // the canvas measure the scene was built for
   const flat = () => view.kind === 'shapes';
@@ -101,11 +105,11 @@ export function createBoard(canvas, initialView, onFirstFrame) {
     return obj;
   }
 
-  function numberFor(n, color) {
-    const key = `${n}|${color}`;
+  function numberFor(n, color, em = NUMBER_EM) {
+    const key = `${n}|${color}|${em}`;
     let tex = textures.get(key);
     if (!tex) {
-      tex = numberTexture(n, color, texturePx);
+      tex = numberTexture(n, color, texturePx, em);
       textures.set(key, tex);
     }
     return tex;
@@ -257,8 +261,8 @@ export function createBoard(canvas, initialView, onFirstFrame) {
     // drawn lines, and the "x" marks.
     for (const d of view.dots ?? []) {
       const dot = new THREE.Mesh(
-        track(new THREE.CircleGeometry(0.06, 16)),
-        track(new THREE.MeshBasicMaterial({ color: theme.grid })),
+        track(new THREE.CircleGeometry(view.dotTone ? 0.08 : 0.06, 16)),
+        track(new THREE.MeshBasicMaterial({ color: view.dotTone ? theme[view.dotTone] : theme.grid })),
       );
       dot.position.set(wx(d.x), wy(d.y), 0.05);
       s.add(dot);
@@ -279,6 +283,29 @@ export function createBoard(canvas, initialView, onFirstFrame) {
       const r = 0.11;
       addBar(s, cx - r, cy - r, cx + r, cy + r, 0.04, theme.ink, 0.25);
       addBar(s, cx - r, cy + r, cx + r, cy - r, 0.04, theme.ink, 0.25);
+    }
+
+    // Fences: clue numbers, a wrong one underlined so colour is not the only
+    // cue, and a ring round a dot where the line branches.
+    for (const c of view.clues ?? []) {
+      const cx = wx(c.x);
+      const cy = wy(c.y);
+      const color = c.tone === 'bad' ? theme.bad : c.tone === 'good' ? theme.good : theme.text;
+      const label = new THREE.Mesh(
+        track(new THREE.PlaneGeometry(1, 1)),
+        track(new THREE.MeshBasicMaterial({ map: numberFor(c.n, color, CLUE_EM), transparent: true })),
+      );
+      label.position.set(cx, cy, 0.15);
+      s.add(label);
+      if (c.tone === 'bad') addBar(s, cx - 0.18, cy - 0.28, cx + 0.18, cy - 0.28, 0.06, theme.bad, 0.16);
+    }
+    for (const d of view.rings ?? []) {
+      const ring = new THREE.Mesh(
+        track(new THREE.RingGeometry(0.17, 0.25, 32)),
+        track(new THREE.MeshBasicMaterial({ color: theme.bad })),
+      );
+      ring.position.set(wx(d.x), wy(d.y), 0.3);
+      s.add(ring);
     }
 
     // Pearls: outline disc behind a lit sphere, ringed in red when a rule is

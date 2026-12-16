@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fences: a fourth game
+
+- One closed loop on a dot grid with clue numbers, at 5x5, 7x7 and 9x9 and easy to expert. Drag dot to dot to draw, drag back to erase, tap to cycle line, x, empty.
+- `src/core/fences/`: format, rules, solver (node budget), difficulty, saves under `fences.v1.*`; other games' saves are untouched.
+- `data/fences_pool.json` from `tools/generate_fences.mjs` (`--check` compares byte for byte): five boards per size and level.
+- Wrong states are shown by shape as well as colour: thicker lines, a ring on a branching dot, an underline on a wrong number.
+- Touch zones are one cell across: about 37 px at 9x9 on a 390 px screen.
+- `docs/fences_device_checklist.md`, every item NOT YET RUN.
+
 ### Bridges: a committed pool
 
 - `data/bridges_pool.json` from `tools/generate_bridges.mjs` (seeded, node budgets only; `--check` compares byte for byte): five boards for each of 5, 7, 9, 11 at easy, medium and hard, each decided to have one solution and graded by `difficulty.js`.

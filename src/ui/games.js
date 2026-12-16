@@ -2,6 +2,13 @@
 // (main.js) is the same for all. Pure: storage, seeds, the generator and the
 // pools are passed in.
 
+import { check as checkFences } from '../core/fences/rules.js';
+import * as fencesSave from '../core/fences/save.js';
+import * as fencesPools from '../core/fences/pool.js';
+import { segmentOf as fenceSegment } from '../core/fences/format.js';
+import { fenceStroke, initialFenceStroke } from '../input/fences_logic.js';
+import { createFencesSession } from './fences_session.js';
+import { buildFencesView, fencesStatusText } from './fences_viewmodel.js';
 import { check as checkBridges } from '../core/bridges/rules.js';
 import { POOL_SIZES as BRIDGES_SIZES, POOL_LEVELS as BRIDGES_LEVELS, nearestLevel as nearestBridges } from '../core/bridges/pool.js';
 import * as bridgesSave from '../core/save.js';
@@ -23,7 +30,7 @@ import { buildView, statusText, refusalText } from './viewmodel.js';
 import { buildPearlsView, pearlsStatusText } from './pearls_viewmodel.js';
 
 export const GAME_KEY = 'games.v1.current';
-export const GAME_IDS = Object.freeze(['bridges', 'pearls', 'shapes']);
+export const GAME_IDS = Object.freeze(['bridges', 'pearls', 'shapes', 'fences']);
 export const readGame = (text) => (GAME_IDS.includes(text) ? text : 'bridges');
 
 // apply(effect, puzzle, state) -> {next?, preview, flash?, message?}
@@ -145,7 +152,41 @@ function shapesGame({ get, set, shapesPool }) {
   };
 }
 
-// {get, set, bridgesPool, pool (Pearls), shapesPool} -> {bridges, pearls, shapes}
+function fencesGame({ get, set, fencesPool }) {
+  const session = createFencesSession({ get, set, pool: fencesPool });
+  return {
+    id: 'fences',
+    title: 'Fences',
+    sizes: fencesPools.POOL_SIZES,
+    levels: fencesPools.POOL_LEVELS,
+    hasCircles: false,
+    hasGrid: false, // a grid line would look like a line the player drew
+    extraCells: 1, // the board is measured in dots, one more than its cells
+    empty: fencesSave.EMPTY_STATE,
+    readSettings: () => fencesSave.readSettings(get(fencesSave.SETTINGS_KEY)),
+    writeSettings: (s) => set(fencesSave.SETTINGS_KEY, fencesSave.serialiseSettings(s)),
+    available: (level) => session.count(level) > 0,
+    nearest: (level) => fencesPools.nearestLevel(fencesPool, level) ?? level,
+    canReset: (level) => session.count(level) > 1,
+    resume: session.resume,
+    open: session.open,
+    fresh: session.fresh,
+    save: session.save,
+    blank: ({ size }) => ({ width: size, height: size, clues: [] }),
+    check: (puzzle, state) => checkFences(puzzle, state.lines.map(fenceSegment)),
+    view: (puzzle, state, result, extras) => buildFencesView(puzzle, extras.preview ?? state, result, extras),
+    statusText: fencesStatusText,
+    describe: (p) => `Fences board, ${p.width} by ${p.height}, ${p.clues.length} numbers`,
+    stroke: (stroke, puzzle, state, ev) => fenceStroke(stroke ?? initialFenceStroke, puzzle.width, state, ev),
+    apply(effect) {
+      if (effect.type === 'preview') return { preview: effect.state };
+      if (effect.type === 'commit') return { next: effect.state, preview: null };
+      return { preview: null };
+    },
+  };
+}
+
+// {get, set, bridgesPool, pool (Pearls), shapesPool, fencesPool} -> {bridges, pearls, shapes, fences}
 export function createGames(deps) {
-  return { bridges: bridgesGame(deps), pearls: pearlsGame(deps), shapes: shapesGame(deps) };
+  return { bridges: bridgesGame(deps), pearls: pearlsGame(deps), shapes: shapesGame(deps), fences: fencesGame(deps) };
 }

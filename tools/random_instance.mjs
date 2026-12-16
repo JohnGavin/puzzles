@@ -3,7 +3,7 @@
 // There is NO uniqueness filter: instances may have 0, 1 or many solutions.
 // Same seed (and options) gives byte-identical output.
 //
-//   node tools/random_instance.mjs <seed> [bridges|pearls]   prints the puzzle JSON
+//   node tools/random_instance.mjs <seed> [bridges|pearls|fences]   prints the puzzle JSON
 //
 // Bridges modes (the default 'mixed' picks one per instance from the seed):
 //   'derived'  grow a random legal set of bridges, take each island's number
@@ -16,6 +16,7 @@ import { mulberry32 } from '../src/core/rng.js';
 import { check, eligiblePairs } from '../src/core/bridges/rules.js';
 import { serialise as serialisePearls } from '../src/core/pearls/format.js';
 import { check as checkPearls } from '../src/core/pearls/rules.js';
+import { serialise as serialiseFences, cellSides } from '../src/core/fences/format.js';
 import { squareTopology } from '../src/core/topology.js';
 
 export const GENERATOR_VERSION = 'random-instance-1';
@@ -153,12 +154,53 @@ export function randomPearlsInstanceText(seed) {
   return serialisePearls(randomPearlsInstance(seed));
 }
 
+// Fences: draw one random loop on the dots of a board of at most 4 x 4 cells,
+// read every cell's clue off it, keep a random share of the clues, and sometimes
+// change one clue (which usually leaves no solution). Few clues reach "many".
+export const FENCES_GENERATOR_VERSION = 'random-fences-1';
+
+export function randomFencesInstance(seed) {
+  const rng = mulberry32(seed);
+  const int = (lo, hi) => lo + Math.floor(rng() * (hi - lo + 1));
+  for (;;) {
+    const width = int(2, 4);
+    const height = int(2, 4);
+    const topology = squareTopology(width + 1, height + 1);
+    const loop = randomLoop(topology, int, rng);
+    if (!loop) continue;
+    const drawn = new Set(loop.map(({ a, b }) => topology.edgeBetween(a, b)));
+    const all = [];
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const n = cellSides(topology, x, y).filter((e) => drawn.has(e)).length;
+        if (n <= 3) all.push({ cell: `${x},${y}`, n });
+      }
+    }
+    if (all.length === 0) continue;
+    const share = 0.3 + 0.7 * rng();
+    let clues = all.filter(() => rng() < share);
+    if (clues.length === 0) clues = [all[int(0, all.length - 1)]];
+    if (rng() < 0.2) {
+      const i = int(0, clues.length - 1);
+      clues = clues.map((c, k) => (k === i ? { ...c, n: (c.n + int(1, 3)) % 4 } : c));
+    }
+    return { version: 1, genre: 'fences', width, height, clues, seed, generator_version: FENCES_GENERATOR_VERSION };
+  }
+}
+
+export function randomFencesInstanceText(seed) {
+  return serialiseFences(randomFencesInstance(seed));
+}
+
+const GENRES = ['bridges', 'pearls', 'fences'];
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const seed = Number(process.argv[2]);
   const genre = process.argv[3] ?? 'bridges';
-  if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295 || !['bridges', 'pearls'].includes(genre)) {
-    process.stderr.write('usage: node tools/random_instance.mjs <seed 0..4294967295> [bridges|pearls]\n');
+  if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295 || !GENRES.includes(genre)) {
+    process.stderr.write('usage: node tools/random_instance.mjs <seed 0..4294967295> [bridges|pearls|fences]\n');
     process.exit(2);
   }
-  process.stdout.write(genre === 'pearls' ? randomPearlsInstanceText(seed) : randomInstanceText(seed));
+  const text = { bridges: randomInstanceText, pearls: randomPearlsInstanceText, fences: randomFencesInstanceText }[genre](seed);
+  process.stdout.write(text);
 }
