@@ -1,7 +1,6 @@
 // Seeded random loops and the boards they give, shared by the measurement and
 // the pool generator. Our own code. No clock: the same rng gives the same result.
 
-import { check } from '../src/core/pearls/rules.js';
 import { createModel, OPEN } from '../src/core/pearls/solver.js';
 
 // The outline of a set of unit squares, or null unless it is one simple loop.
@@ -63,20 +62,45 @@ export function treeCells(size, rng) {
   }
 }
 
+// Every pearl that is true of `loop` (the segments of one simple closed loop),
+// in node order. It gives the same answer as asking rules.check about each node
+// and colour in turn (test/pearls_loops.test.js holds it to that), but in one
+// pass: check() validates the puzzle and rebuilds the board on every call.
+export function truePearls(loop, topology) {
+  const links = new Map(); // node -> its two neighbours on the loop
+  for (const { a, b } of loop) {
+    for (const [p, q] of [[a, b], [b, a]]) {
+      if (!links.has(p)) links.set(p, []);
+      links.get(p).push(q);
+    }
+  }
+  const straight = new Map();
+  for (const [node, [a, b]] of links) straight.set(node, topology.isStraight(a, node, b));
+  const pearls = [];
+  for (const node of topology.nodes()) {
+    const next = links.get(node);
+    if (!next) continue;
+    const [a, b] = next;
+    if (straight.get(node)) {
+      // White: straight here, and a turn just before or just after.
+      if (!straight.get(a) || !straight.get(b)) pearls.push({ node, colour: 'white' });
+    } else if (straight.get(a) && straight.get(b)) {
+      // Black: a turn here, and both arms go on straight. An arm that is
+      // straight at the next node necessarily goes on away from this one.
+      pearls.push({ node, colour: 'black' });
+    }
+  }
+  return pearls;
+}
+
 // The board carrying every pearl that is true of the outline of `cells`, or
 // null when that outline is not one loop visiting 40% of the cells.
 export function puzzleFrom(cells, size, topology, seed) {
   const loop = cells.size > 0 ? outline(cells, size) : null;
   if (!loop || loop.length < 0.4 * size * size) return null;
-  const puzzle = { version: 1, genre: 'pearls', topology: { kind: 'square', w: size, h: size }, pearls: [], seed, generator_version: 'measure' };
-  const pearls = [];
-  for (const node of topology.nodes()) {
-    for (const colour of ['white', 'black']) {
-      const pearl = { node, colour };
-      if (check({ ...puzzle, pearls: [pearl] }, loop).status === 'solved') pearls.push(pearl);
-    }
-  }
-  return pearls.length > 0 ? { ...puzzle, pearls } : null;
+  const pearls = truePearls(loop, topology);
+  if (pearls.length === 0) return null;
+  return { version: 1, genre: 'pearls', topology: { kind: 'square', w: size, h: size }, pearls, seed, generator_version: 'measure' };
 }
 
 // Toggle cells, keeping every change that leaves no more edges open. Returns a

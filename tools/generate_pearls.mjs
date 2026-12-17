@@ -1,6 +1,8 @@
 // Writes the committed Pearls pool (data/pearls_pool.json). Our own seeded
 // generator: nothing published is used. No clock and no Math.random decide
-// anything, so the same code writes the same bytes on any machine.
+// anything, so the same code writes the same bytes on any machine. The command
+// line builds the levels in parallel, one worker thread each; a level does not
+// depend on any other, and the file is assembled in a fixed order.
 //
 //   node tools/generate_pearls.mjs            write the pool
 //   node tools/generate_pearls.mjs --check    exit 1 if the committed pool differs
@@ -14,8 +16,10 @@
 //      exactly the wanted name
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { mulberry32 } from '../src/core/rng.js';
 import { squareTopology } from '../src/core/topology.js';
 import { serialise } from '../src/core/pearls/format.js';
@@ -43,7 +47,7 @@ export function candidate(size, difficulty, seed) {
     tier === 4
       ? (p) => solve(p).count === 1
       : (p) => {
-          const t = reasoningTier(p, topology);
+          const t = reasoningTier(p, topology, tier);
           return t !== null && t <= tier;
         };
   const puzzle = { ...prune(full, rng, keep), generator_version: GENERATOR_VERSION };
@@ -64,33 +68,67 @@ export function levelBoards(size, difficulty, { perLevel = PER_LEVEL, maxSeeds =
   return out;
 }
 
-// The pool file's text. report(size, difficulty, count, ms) is for progress only.
-export function buildPoolText(report = () => {}) {
-  const rows = [];
-  for (const size of POOL_SIZES) {
-    for (const difficulty of POOL_LEVELS) {
-      const t = performance.now();
-      const list = levelBoards(size, difficulty);
-      report(size, difficulty, list.length, performance.now() - t);
-      // serialise() validates; one board per line keeps the file small.
-      const lines = list.map((p) => `      ${JSON.stringify(JSON.parse(serialise(p)))}`);
-      const body = lines.length > 0 ? `[\n${lines.join(',\n')}\n    ]` : '[]';
-      rows.push(`    ${JSON.stringify(poolKey({ size, difficulty }))}: ${body}`);
-    }
-  }
+const LEVELS = POOL_SIZES.flatMap((size) => POOL_LEVELS.map((difficulty) => ({ size, difficulty })));
+
+// The pool file's text, given the boards of every level.
+export function poolText(boardsOf) {
+  const rows = LEVELS.map((level) => {
+    // serialise() validates; one board per line keeps the file small.
+    const lines = boardsOf(level).map((p) => `      ${JSON.stringify(JSON.parse(serialise(p)))}`);
+    const body = lines.length > 0 ? `[\n${lines.join(',\n')}\n    ]` : '[]';
+    return `    ${JSON.stringify(poolKey(level))}: ${body}`;
+  });
   return `{\n  "version": 1,\n  "generator_version": ${JSON.stringify(GENERATOR_VERSION)},\n  "levels": {\n${rows.join(',\n')}\n  }\n}\n`;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// One level in its own thread. Rejects unless the thread sends its boards.
+function levelInWorker(level) {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), { workerData: { pearlsLevel: level } });
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', (code) => reject(new Error(`worker for ${poolKey(level)} stopped with code ${code} and no boards`)));
+  });
+}
+
+// report(size, difficulty, count, ms) is for progress only.
+export async function buildPoolText(report = () => {}, jobs = availableParallelism()) {
+  const boards = new Map();
+  // Larger boards first: they take longest.
+  const waiting = [...LEVELS];
+  const run = async () => {
+    while (waiting.length > 0) {
+      const level = waiting.pop();
+      const t = performance.now();
+      const list = await levelInWorker(level);
+      boards.set(poolKey(level), list);
+      report(level.size, level.difficulty, list.length, performance.now() - t);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(jobs, LEVELS.length)) }, run));
+  return poolText((level) => boards.get(poolKey(level)));
+}
+
+if (!isMainThread && workerData?.pearlsLevel) {
+  const { size, difficulty } = workerData.pearlsLevel;
+  parentPort.postMessage(levelBoards(size, difficulty));
+} else if (isMainThread && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   if (args.length > 1 || (args.length === 1 && args[0] !== '--check')) {
     process.stderr.write('usage: node tools/generate_pearls.mjs [--check]\n');
     process.exit(2);
   }
   const start = performance.now();
-  const text = buildPoolText((size, difficulty, count, ms) => {
-    process.stderr.write(`PROGRESS: ${size}x${size} ${difficulty}: ${count} boards in ${(ms / 1000).toFixed(2)} s\n`);
-  });
+  let text;
+  try {
+    text = await buildPoolText((size, difficulty, count, ms) => {
+      process.stderr.write(`PROGRESS: ${size}x${size} ${difficulty}: ${count} boards in ${(ms / 1000).toFixed(2)} s\n`);
+    });
+  } catch (error) {
+    // Not the same as "the pool differs" (1): nothing was compared or written.
+    process.stderr.write(`ERROR: the pool could not be built: ${error.stack}\n`);
+    process.exit(3);
+  }
   process.stderr.write(`PROGRESS: total ${((performance.now() - start) / 1000).toFixed(1)} s\n`);
   if (args[0] === '--check') {
     const same = readFileSync(POOL_PATH, 'utf8') === text;

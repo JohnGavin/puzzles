@@ -31,8 +31,10 @@ export function difficultyLabel(puzzle, options = {}) {
 }
 
 // Returns 1, 2, 3 or 4, or null when the deductions show there is no solution.
-// `puzzle` must be valid (see format.validate).
-export function reasoningTier(puzzle, topology = topologyFor(puzzle.topology)) {
+// `puzzle` must be valid (see format.validate). With `limit` below 3 it stops as
+// soon as the tier is known to be above the limit and returns limit + 1, which
+// then says only "above": the board may have no solution.
+export function reasoningTier(puzzle, topology = topologyFor(puzzle.topology), limit = 4) {
   const model = createModel(puzzle, topology);
   const dom = new Uint8Array(model.edgeCount);
 
@@ -59,9 +61,11 @@ export function reasoningTier(puzzle, topology = topologyFor(puzzle.topology)) {
       // Local rules cannot see two separate loops; the whole-board rules can.
       return model.whole(dom.slice()) === null || !dom.includes(LINE) ? null : tier;
     }
+    if (limit < 2) return limit + 1;
     const step = model.whole(dom);
     if (step === null) return null;
     if (step) tier = Math.max(tier, 2);
+    else if (limit < 3) return limit + 1;
     else if (refute()) tier = Math.max(tier, 3);
     else return 4;
   }
