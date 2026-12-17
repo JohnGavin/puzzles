@@ -6,6 +6,7 @@ import pool from '../data/pearls_pool.json' with { type: 'json' };
 import shapesPool from '../data/shapes_pool.json' with { type: 'json' };
 import bridgesPool from '../data/bridges_pool.json' with { type: 'json' };
 import fencesPool from '../data/fences_pool.json' with { type: 'json' };
+import lampsPool from '../data/lamps_pool.json' with { type: 'json' };
 import { createBoard } from './render/board.js';
 import { wireInput } from './input/wire.js';
 import { createHistory, push, undo, redo, canUndo, canRedo } from './core/history.js';
@@ -47,7 +48,7 @@ function storageSet(key, value) {
 }
 
 // ---- state ------------------------------------------------------------------
-const games = createGames({ get: storageGet, set: storageSet, pool, shapesPool, bridgesPool, fencesPool });
+const games = createGames({ get: storageGet, set: storageSet, pool, shapesPool, bridgesPool, fencesPool, lampsPool });
 let game = games[readGame(storageGet(GAME_KEY))];
 let settings = game.readSettings();
 let puzzle = null; // null when this size and level has no puzzle

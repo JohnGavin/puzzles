@@ -1,9 +1,9 @@
-// Seeded random instance maker for both genres, for the solver cross-checks.
+// Seeded random instance maker for each genre but Shapes, for the solver cross-checks.
 //
 // There is NO uniqueness filter: instances may have 0, 1 or many solutions.
 // Same seed (and options) gives byte-identical output.
 //
-//   node tools/random_instance.mjs <seed> [bridges|pearls|fences]   prints the puzzle JSON
+//   node tools/random_instance.mjs <seed> [bridges|pearls|fences|lamps]   prints the puzzle JSON
 //
 // Bridges modes (the default 'mixed' picks one per instance from the seed):
 //   'derived'  grow a random legal set of bridges, take each island's number
@@ -17,6 +17,7 @@ import { check, eligiblePairs } from '../src/core/bridges/rules.js';
 import { serialise as serialisePearls } from '../src/core/pearls/format.js';
 import { check as checkPearls } from '../src/core/pearls/rules.js';
 import { serialise as serialiseFences, cellSides } from '../src/core/fences/format.js';
+import { serialise as serialiseLamps, boardOf } from '../src/core/lamps/format.js';
 import { squareTopology } from '../src/core/topology.js';
 
 export const GENERATOR_VERSION = 'random-instance-1';
@@ -192,15 +193,63 @@ export function randomFencesInstanceText(seed) {
   return serialiseFences(randomFencesInstance(seed));
 }
 
-const GENRES = ['bridges', 'pearls', 'fences'];
+// Lamps: scatter walls on a board of at most 4 x 4 cells, light it with random
+// lamps, number some of the walls from them, and sometimes change one number
+// (which usually leaves no solution). Few numbers reach "many".
+export const LAMPS_GENERATOR_VERSION = 'random-lamps-1';
+
+export function randomLampsInstance(seed) {
+  const rng = mulberry32(seed);
+  const int = (lo, hi) => lo + Math.floor(rng() * (hi - lo + 1));
+  for (;;) {
+    const width = int(2, 4);
+    const height = int(2, 4);
+    const cells = [];
+    const share = 0.1 + 0.4 * rng();
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) if (rng() < share) cells.push(`${x},${y}`);
+    }
+    if (cells.length === width * height) continue;
+    const board = boardOf({ width, height, walls: cells.map((cell) => ({ cell })) });
+    const order = board.white.map((c) => [rng(), c]).sort((a, b) => a[0] - b[0]);
+    const lit = new Set();
+    const lamps = new Set();
+    for (const [, cell] of order) {
+      if (lit.has(cell)) continue;
+      lamps.add(cell);
+      for (const c of [cell, ...board.sight.get(cell)]) lit.add(c);
+    }
+    const numbered = 0.3 + 0.7 * rng();
+    let walls = cells.map((cell) =>
+      rng() < numbered ? { cell, n: board.beside.get(cell).filter((c) => lamps.has(c)).length } : { cell },
+    );
+    if (walls.length > 0 && rng() < 0.2) {
+      const i = int(0, walls.length - 1);
+      walls = walls.map((w, k) => (k === i ? { cell: w.cell, n: ((w.n ?? 0) + int(1, 4)) % 5 } : w));
+    }
+    return { version: 1, genre: 'lamps', width, height, walls, seed, generator_version: LAMPS_GENERATOR_VERSION };
+  }
+}
+
+export function randomLampsInstanceText(seed) {
+  return serialiseLamps(randomLampsInstance(seed));
+}
+
+const GENRES = ['bridges', 'pearls', 'fences', 'lamps'];
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const seed = Number(process.argv[2]);
   const genre = process.argv[3] ?? 'bridges';
   if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295 || !GENRES.includes(genre)) {
-    process.stderr.write('usage: node tools/random_instance.mjs <seed 0..4294967295> [bridges|pearls|fences]\n');
+    process.stderr.write('usage: node tools/random_instance.mjs <seed 0..4294967295> [bridges|pearls|fences|lamps]\n');
     process.exit(2);
   }
-  const text = { bridges: randomInstanceText, pearls: randomPearlsInstanceText, fences: randomFencesInstanceText }[genre](seed);
+  const make = {
+    bridges: randomInstanceText,
+    pearls: randomPearlsInstanceText,
+    fences: randomFencesInstanceText,
+    lamps: randomLampsInstanceText,
+  };
+  const text = make[genre](seed);
   process.stdout.write(text);
 }

@@ -1,8 +1,8 @@
 # puzzles
 
-A phone-first web prototype of four grid logic games, drawn with Three.js: **Pearls** (a single closed loop through marked cells; the Masyu rules), **Bridges** (connect numbered islands; the Hashiwokakero rules) **Shapes** (fit every piece into a square board) and **Fences** (one closed loop along a dot grid, with numbers in the cells; the Slitherlink or Loop the Loop rules). Genre names appear only in docs; the UI says "Pearls", "Bridges", "Shapes" and "Fences".
+A phone-first web prototype of five grid logic games, drawn with Three.js: **Pearls** (a single closed loop through marked cells; the Masyu rules), **Bridges** (connect numbered islands; the Hashiwokakero rules), **Shapes** (fit every piece into a square board) and **Fences** (one closed loop along a dot grid, with numbers in the cells; the Slitherlink or Loop the Loop rules) and **Lamps** (light every white cell; the Light Up or Akari rules). Genre names appear only in docs; the UI says "Pearls", "Bridges", "Shapes", "Fences" and "Lamps".
 
-The design is in [issue #1](../../issues/1). Status: milestone M4. Bridges and Pearls are playable at 5x5, 7x7, 9x9 and 11x11, Shapes at 5x5 to 8x8, and Fences at 5x5, 7x7 and 9x9, chosen with the Game list. Bridges boards (easy, medium, hard) and Pearls boards (easy, medium, hard, expert) come from committed pools, five per size and level; nothing is generated on the device. Real-device acceptance is pending: see `docs/m2_device_checklist.md` and `docs/m4_device_checklist.md`.
+The design is in [issue #1](../../issues/1). Status: milestone M4. Bridges and Pearls are playable at 5x5, 7x7, 9x9 and 11x11, Shapes at 5x5 to 8x8, Fences at 5x5, 7x7 and 9x9, and Lamps at 5x5, 7x7 and 10x10, chosen with the Game list. Bridges boards (easy, medium, hard) and Pearls boards (easy, medium, hard, expert) come from committed pools, five per size and level; nothing is generated on the device. Real-device acceptance is pending: see `docs/m2_device_checklist.md` and `docs/m4_device_checklist.md`.
 
 **Play:** the site is live on GitHub Pages. `.github/workflows/pages.yml` publishes `dist/` on every push to `main`, and each run of it shows the address.
 
@@ -85,13 +85,25 @@ Draw one closed loop along the edges between dots. A number says how many of its
 
 `data/fences_pool.json` holds five boards for each of 5, 7 and 9 at each level, written by `node tools/generate_fences.mjs` (our own seeded generator, under a minute on a recent laptop; `--check` rebuilds it and compares byte for byte). Real-device acceptance is pending: see `docs/fences_device_checklist.md`.
 
+## Lamps
+
+Place lamps in white cells so that every white cell is lit. A lamp lights its row and column up to the next black wall; no lamp may light another; a wall numbered 0 to 4 has exactly that many lamps on its four sides.
+
+**Controls:** tap a white cell to cycle lamp, x (no lamp here), empty. There is no drag. One tap is one Undo step.
+
+**Touch zones:** a cell is about 70 px at 5x5, 51 px at 7x7 and 37 px at 10x10 on a 390 px screen; 64, 47 and 34 px at 360 px. So 10x10 is below the 44 px target.
+
+**Difficulty**, defined in `src/core/lamps/difficulty.js`: **easy** (forced moves: a number that decides its sides, a dark cell only one cell can light), **medium** (also crossing off a cell where a lamp would at once starve a number or a dark cell), **hard** (also one what-if) and **expert** (deeper search). Only a board with exactly one solution gets a level.
+
+`data/lamps_pool.json` holds five boards per size and level at easy, medium and hard, written by `node tools/generate_lamps.mjs` (our own seeded generator, under a minute on a recent laptop; `--check` rebuilds it and compares byte for byte). Expert boards are rare: none at 5x5 or 7x7 (greyed out) and one at 10x10. Real-device acceptance is pending: see `docs/lamps_device_checklist.md`.
+
 ## Layout
 
-- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `topology.js`, `format_common.js`, `format.js`, `view.js`, `history.js`, `save.js`, `rng.js`, `bridges/rules.js`, `bridges/solver.js`, `bridges/difficulty.js`, `bridges/generator.js`, `bridges/pool.js`, `pearls/format.js`, `pearls/rules.js`, `pearls/solver.js`, `pearls/difficulty.js`, `pearls/save.js`, `pearls/pool.js`, in `fences/`: `format.js`, `rules.js`, `solver.js`, `difficulty.js`, `save.js`, `pool.js`, and in `shapes/`: `format.js`, `limits.js`, `rules.js`, `solver.js`, `difficulty.js`, `save.js`, `pool.js`).
-- `src/input/`: `logic.js`, `pearls_logic.js`, `shapes_logic.js` and `fences_logic.js` (pure: stroke machines) and `wire.js` (browser-only Pointer Events).
-- `src/ui/`: `games.js` (pure: what differs between the games), `shapes_layout.js` (board and tray positions), `viewmodel.js` and `pearls_viewmodel.js` (state to what the renderer draws, status text), `pool_session.js`, `bridges_session.js`, `pearls_session.js`, `fences_session.js` and `shapes_session.js` (which board each level is on); `shapes_viewmodel.js` and `fences_viewmodel.js`; the page itself is `index.html` and `src/main.js`.
-- `data/`: the Bridges, Pearls, Shapes and Fences pools.
-- `tools/`: `generate_fences.mjs` (writes the Fences pool) with `fences_loops.mjs`; `generate_bridges.mjs` (writes the Bridges pool); `generate_shapes.mjs` (writes the Shapes pool); `generate_pearls.mjs` (writes the Pearls pool) with `pearls_loops.mjs`; `random_instance.mjs`, a seeded random instance maker (Bridges or Pearls) for the solver cross-checks; `measure_pearls.mjs`, solver timings and node counts.
+- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `topology.js`, `format_common.js`, `format.js`, `view.js`, `history.js`, `save.js`, `rng.js`, `bridges/rules.js`, `bridges/solver.js`, `bridges/difficulty.js`, `bridges/generator.js`, `bridges/pool.js`, `pearls/format.js`, `pearls/rules.js`, `pearls/solver.js`, `pearls/difficulty.js`, `pearls/save.js`, `pearls/pool.js`, in `fences/`: `format.js`, `rules.js`, `solver.js`, `difficulty.js`, `save.js`, `pool.js`, the same six in `lamps/`, and in `shapes/`: `format.js`, `limits.js`, `rules.js`, `solver.js`, `difficulty.js`, `save.js`, `pool.js`).
+- `src/input/`: `logic.js`, `pearls_logic.js`, `shapes_logic.js`, `fences_logic.js` and `lamps_logic.js` (pure: stroke machines) and `wire.js` (browser-only Pointer Events).
+- `src/ui/`: `games.js` (pure: what differs between the games), `shapes_layout.js` (board and tray positions), `viewmodel.js` and `pearls_viewmodel.js` (state to what the renderer draws, status text), `pool_session.js`, `bridges_session.js`, `pearls_session.js`, `fences_session.js`, `lamps_session.js` and `shapes_session.js` (which board each level is on); `shapes_viewmodel.js`, `fences_viewmodel.js` and `lamps_viewmodel.js`; the page itself is `index.html` and `src/main.js`.
+- `data/`: the Bridges, Pearls, Shapes, Fences and Lamps pools.
+- `tools/`: `generate_lamps.mjs` (writes the Lamps pool); `generate_fences.mjs` (writes the Fences pool) with `fences_loops.mjs`; `generate_bridges.mjs` (writes the Bridges pool); `generate_shapes.mjs` (writes the Shapes pool); `generate_pearls.mjs` (writes the Pearls pool) with `pearls_loops.mjs`; `random_instance.mjs`, a seeded random instance maker (Bridges, Pearls, Fences or Lamps) for the solver cross-checks; `measure_pearls.mjs`, solver timings and node counts.
 - `src/render/`: Three.js renderer.
 - `test/`: `node:test` tests.
 

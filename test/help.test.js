@@ -25,7 +25,7 @@ test('help text has no entry for a game the app does not offer', () => {
 
 test('the popup uses only the generic game names', () => {
   const text = GAME_IDS.flatMap((id) => [helpView(id).title, ...helpLines(id)]).join('\n');
-  assert.doesNotMatch(text, /masyu|hashi|nikoli|conceptis/i);
+  assert.doesNotMatch(text, /masyu|hashi|akari|light up|nikoli|conceptis/i);
 });
 
 test('helpView gives a title and the three sections, and refuses an unknown game', () => {

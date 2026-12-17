@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Lamps: a fifth game
+
+- Light every white cell; no lamp may light another; numbered walls (0 to 4) count the lamps beside them. 5x5, 7x7 and 10x10. A tap cycles lamp, x, empty.
+- `src/core/lamps/`: format, rules, solver (node budget), difficulty, saves under `lamps.v1.*`.
+- `data/lamps_pool.json` from `tools/generate_lamps.mjs` (`--check` compares byte for byte): five boards per size at easy, medium and hard. Expert: none at 5x5 and 7x7 (greyed out), one at 10x10.
+- Wrong states are shown by shape as well as colour: a ring round a lamp that lights another, a framed and underlined wall number, a hollow square on a cell nothing can light.
+- `docs/lamps_device_checklist.md`, every item NOT YET RUN.
+
 ### Fences: a fourth game
 
 - One closed loop on a dot grid with clue numbers, at 5x5, 7x7 and 9x9 and easy to expert. Drag dot to dot to draw, drag back to erase, tap to cycle line, x, empty.
