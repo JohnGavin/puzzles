@@ -37,6 +37,17 @@ Each check applies to every game unless the Games column says otherwise (B = Bri
 4. Shapes: a second finger during a drag is ignored by design (`src/input/shapes_logic.js`), so the piece is still dropped where the first finger lifts. The check expects that drop, the same as one finger. For B, P and F nothing from the drag is kept. A touch cancel keeps nothing in any game. Real system edge swipes cannot be tried.
 5. Line games: the branch line gets thicker; Bridges: an underline appears; Shapes: the piece returns and the status says why, with no board mark.
 
+## Deferred: needs a real phone (come back later)
+
+Headless Chrome could not decide these four (owner, 2026-12-17: leave them for now).
+
+| # | What is still unknown | How to check on a phone |
+|---|---|---|
+| 5 | Whether an edge swipe during a drag leaves anything stuck (second finger and cancelled touch behaved as described) | Start drawing, swipe in from the screen edge |
+| 11 | Whether the board still responds after switching to another app and back (reload and rotate were fine) | Switch away mid-game, return, make a move |
+| 12 | Whether the biggest boards can be played with a thumb without mis-taps | Play B 11x11, P 11x11, S 8x8, F 9x9 |
+| 17 | What a screen reader actually says (names, status line, dialog and focus were fine) | Turn on VoiceOver or TalkBack, make one move, open help |
+
 ## Result
 
 Record pass or fail per item, and any notes, in a pull request or an issue. Do not change "NOT YET RUN" to a pass without running the item on the device.
