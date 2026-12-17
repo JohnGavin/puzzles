@@ -10,7 +10,7 @@ Each check applies to every game unless the Games column says otherwise (B = Bri
 |---|-------|-------|---------------|----------------|-----------------|
 | 1 | Game, Size, Level and toggles sit on one line; "?" is in the button row below; nothing cut off; all easy to tap | all | NOT YET RUN | NOT YET RUN | PASS (2) |
 | 2 | Switch between all five games: each comes back at its own size, level and progress | all | NOT YET RUN | NOT YET RUN | PASS |
-| 3 | Draw with one finger: a drag draws, the page never scrolls, zooms or selects text (B: drag island to island; P and F: drag cell to cell or dot to dot; S: drag a piece onto the board; L has no drag: a drag does nothing and a tap places) | all | NOT YET RUN | NOT YET RUN | CANNOT-TELL (6): one 2px scroll in Pearls |
+| 3 | Draw with one finger: a drag draws, the page never scrolls, zooms or selects text (B: drag island to island; P and F: drag cell to cell or dot to dot; S: drag a piece onto the board; L has no drag: a drag does nothing and a tap places) | all | NOT YET RUN | NOT YET RUN | FAIL, intermittent (6): one 2px scroll in Pearls |
 | 4 | Tap actions work: B tap a bridge cycles 1, 2, none; P tap an edge gives x, then empty (a tap on a line removes it; a tap never draws a line); F tap an edge for line, x, empty; S tap a placed piece returns it; L tap a white cell for lamp, x, empty (a tap on a wall does nothing) | all | NOT YET RUN | NOT YET RUN | PASS (3) |
 | 5 | Second finger during a drag: for S the second finger is ignored and the piece is still dropped where the first finger lifts; for B, P, F, L nothing from the drag or tap is kept. A system gesture (swipe from the edge) or a cancelled touch keeps nothing in any game, and nothing is stuck | all | NOT YET RUN | NOT YET RUN | CANNOT-TELL (4): the second finger and cancelled touch behaved as described |
 | 6 | Undo, Redo, Clear: one Undo takes back one whole move; Clear empties the board and Undo brings it back | all | NOT YET RUN | NOT YET RUN | PASS |
@@ -36,14 +36,15 @@ Each check applies to every game unless the Games column says otherwise (B = Bri
 3. A Pearls tap cycles x, then empty, and never draws a line (as its help says); item 4 says the same.
 4. Shapes: a second finger during a drag is ignored by design (`src/input/shapes_logic.js`), so the piece is still dropped where the first finger lifts. The check expects that drop, the same as one finger. For B, P and F nothing from the drag is kept. A touch cancel keeps nothing in any game. Real system edge swipes cannot be tried.
 5. Line games: the branch line gets thicker; Bridges: an underline appears; Shapes: the piece returns and the status says why, with no board mark; Lamps: a ring on lamps that light each other, a frame, underline and outline on a wrong number, a hollow square on a cell nothing can light (the last two measured or seen on screen).
-6. In the full run Pearls at 360x640 scrolled 2px during a board drag (FAIL). Two reruns of item 3 on the same build passed. The cause is not known.
+6. Intermittent FAIL: in the full run Pearls at 360x640 scrolled 2px during a board drag. Two reruns of item 3 on the same build passed. The cause is not known, so the passes do not cancel the failure.
 
 ## Deferred: needs a real phone (come back later)
 
-Headless Chrome could not decide these four (owner, 2026-12-17: leave them for now).
+Five items need a phone. Headless Chrome could not decide four of them (5, 11, 12, 17; owner, 2026-12-17: leave them for now). The fifth, item 3, failed once in headless Chrome and passed on rerun.
 
 | # | What is still unknown | How to check on a phone |
 |---|---|---|
+| 3 | Whether the page can scroll during a board drag (Pearls scrolled 2px once at 360x640; cause unknown) | Scroll the page part-way if it can scroll, then draw several long drags, above all in Pearls, and watch for any page movement |
 | 5 | Whether an edge swipe during a drag leaves anything stuck (second finger and cancelled touch behaved as described) | Start drawing, swipe in from the screen edge |
 | 11 | Whether the board still responds after switching to another app and back (reload and rotate were fine) | Switch away mid-game, return, make a move |
 | 12 | Whether the biggest boards can be played with a thumb without mis-taps | Play B 11x11, P 11x11, S 8x8, F 9x9, L 10x10 |

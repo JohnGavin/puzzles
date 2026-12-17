@@ -1152,15 +1152,31 @@ async function lampsRules(b) {
   await sleep(100);
 
   // A dark cell nothing can light: a hollow square. The rule checker picks the
-  // fewest lamps (up to three, none in sight of another) that leave such a cell.
+  // fewest lamps (up to three, none in sight of another) that leave such a cell,
+  // preferring a position where that is the only broken rule. The status line
+  // names only the first broken rule in this order, so expect that one.
+  const reasons = [
+    ['clash', 'two lamps light each other'],
+    ['clue-exceeded', 'a number has too many lamps beside it'],
+    ['clue-short', 'a number can no longer get enough lamps'],
+    ['unlightable', 'a dark cell can no longer be lit'],
+  ];
   let found = null;
+  const better = (a) => !found || (a.only !== found.only ? a.only : a.lamps.length < found.lamps.length);
   const search = (lamps, from) => {
-    const hit = checkLamps(b.puzzle, lamps).violations.find((v) => v.kind === 'unlightable');
+    const fatal = checkLamps(b.puzzle, lamps).violations.filter((v) => v.fatal);
+    const hit = fatal.find((v) => v.kind === 'unlightable');
     if (hit) {
-      if (!found || lamps.length < found.lamps.length) found = { lamps: [...lamps], cell: hit.cells[0] };
+      const candidate = {
+        lamps: [...lamps],
+        cell: hit.cells[0],
+        only: fatal.every((v) => v.kind === 'unlightable'),
+        reason: reasons.find(([kind]) => fatal.some((v) => v.kind === kind))[1],
+      };
+      if (better(candidate)) found = candidate;
       return;
     }
-    if (lamps.length === 3 || (found && lamps.length + 1 >= found.lamps.length)) return;
+    if (lamps.length === 3) return;
     for (let i = from; i < white.length; i++) {
       if (lamps.some((c) => sight.get(c).includes(white[i]))) continue;
       search([...lamps, white[i]], i + 1);
@@ -1170,13 +1186,13 @@ async function lampsRules(b) {
   if (found) {
     await clear();
     for (const cell of found.lamps) await tap(cellPoint(b, cell));
-    await says('');
+    await says(found.reason);
     const after = await shot('07-lamps-stuck');
     if (!close(pixel(after, found.cell, -0.25, 0), bad)) problems.push('no hollow square on a cell nothing can light');
   }
   return verdict(
     problems,
-    `ring on clashing lamps; frame, underline and outline (${ratios.map((r) => r.toFixed(1)).join(' and ')}:1 to wall and frame, ${darkRatios.map((r) => r.toFixed(1)).join(' and ')}:1 in the dark theme) on a wrong number; status says why${found ? '; hollow square on a cell nothing can light' : ''}`,
+    `ring on clashing lamps; frame, underline and outline (${ratios.map((r) => r.toFixed(1)).join(' and ')}:1 to wall and frame, ${darkRatios.map((r) => r.toFixed(1)).join(' and ')}:1 in the dark theme) on a wrong number; status says why${found ? `; hollow square on a cell nothing can light (status there: "${found.reason}")` : ''}`,
     found ? '' : 'the hollow square on a cell nothing can light (no position found on this board)',
   );
 }
