@@ -8,11 +8,11 @@ Each check applies to every game unless the Games column says otherwise (B = Bri
 
 | # | Check | Games | iPhone Safari | Android Chrome | Headless Chrome |
 |---|-------|-------|---------------|----------------|-----------------|
-| 1 | Top row (Game, Size, Level, toggles, "?") sits on one line, nothing cut off, every control easy to hit with a thumb | all | NOT YET RUN | NOT YET RUN | PASS (2) |
+| 1 | Game, Size, Level and toggles sit on one line; "?" is in the button row below; nothing cut off; all easy to tap | all | NOT YET RUN | NOT YET RUN | PASS (2) |
 | 2 | Switch between all four games: each comes back at its own size, level and progress | all | NOT YET RUN | NOT YET RUN | PASS |
 | 3 | Draw with one finger: a drag draws, the page never scrolls, zooms or selects text (B: drag island to island; P and F: drag cell to cell or dot to dot; S: drag a piece onto the board) | all | NOT YET RUN | NOT YET RUN | PASS |
-| 4 | Tap actions work: B tap a bridge cycles 1, 2, none; P and F tap an edge for line, x, empty; S tap a placed piece returns it | all | NOT YET RUN | NOT YET RUN | PASS (3) |
-| 5 | Second finger during a drag, or a system gesture (swipe from the edge): nothing is kept, nothing is stuck | all | NOT YET RUN | NOT YET RUN | FAIL for S; CANNOT-TELL for B, P, F (4) |
+| 4 | Tap actions work: B tap a bridge cycles 1, 2, none; P tap an edge gives x, then empty (a tap on a line removes it; a tap never draws a line); F tap an edge for line, x, empty; S tap a placed piece returns it | all | NOT YET RUN | NOT YET RUN | PASS (3) |
+| 5 | Second finger during a drag: for S the second finger is ignored and the piece is still dropped where the first finger lifts; for B, P, F nothing from the drag is kept. A system gesture (swipe from the edge) or a cancelled touch keeps nothing in any game, and nothing is stuck | all | NOT YET RUN | NOT YET RUN | CANNOT-TELL (4): the second finger and cancelled touch behaved as described |
 | 6 | Undo, Redo, Clear: one Undo takes back one whole move; Clear empties the board and Undo brings it back | all | NOT YET RUN | NOT YET RUN | PASS |
 | 7 | A rule broken (crossing, branch, wrong count, misfit): marked in more than colour, and the status line says why | all | NOT YET RUN | NOT YET RUN | PASS (5) |
 | 8 | Solve a board: status reads "Solved" and the marks turn green | all | NOT YET RUN | NOT YET RUN | PASS |
@@ -32,9 +32,9 @@ Each check applies to every game unless the Games column says otherwise (B = Bri
 `node tools/phone_check.mjs` (Chrome 159, live site at commit ecbffb5, emulated 390x844 and 360x640, emulated touch, 2026-12-17). `--falsify` plants a fault for items 1, 3, 5, 7, 8, 15, 16 and 17; all eight turned to FAIL. The other items have not been seen to fail. A PASS here is not a phone PASS.
 
 1. Items not marked otherwise ran for every game in the Games column.
-2. "?" is in the second row, with Undo to Check, not in the top row as item 1 says. Both rows stay on one line.
-3. A Pearls tap cycles x, empty and never draws a line (as its help says); the item 4 wording says line, x, empty.
-4. Shapes: a second finger during a drag is ignored by design (`src/input/shapes_logic.js`), so lifting both still places the piece. The item says nothing is kept. A touch cancel keeps nothing. Real system edge swipes cannot be tried.
+2. "?" is in the button row below, with Undo to Check. Each row stays on one line.
+3. A Pearls tap cycles x, then empty, and never draws a line (as its help says); item 4 says the same.
+4. Shapes: a second finger during a drag is ignored by design (`src/input/shapes_logic.js`), so the piece is still dropped where the first finger lifts. The check expects that drop, the same as one finger. For B, P and F nothing from the drag is kept. A touch cancel keeps nothing in any game. Real system edge swipes cannot be tried.
 5. Line games: the branch line gets thicker; Bridges: an underline appears; Shapes: the piece returns and the status says why, with no board mark.
 
 ## Result

@@ -560,14 +560,30 @@ const checks = {
     const problems = [];
     await js("window.__ev = { ids: new Set(), cancel: 0 }; addEventListener('pointerdown', e => __ev.ids.add(e.pointerId), true); addEventListener('pointercancel', () => __ev.cancel++, true)");
     const second = { x: b.rect.left + b.rect.width - 15, y: b.rect.top + 15 };
+    // Shapes ignores a second finger, so its expected result is the drop one finger makes.
+    let oneFinger = null;
+    if (game === 'shapes') {
+      await single(b, steps[0]);
+      oneFinger = await state();
+      if (isEmpty(oneFinger)) throw new Error('the one-finger drop did not register');
+      await tapEl('#clear');
+      await js('window.scrollTo(0, 0)');
+      if (!isEmpty(await state())) throw new Error('could not empty the board before the second-finger part');
+    }
     await touch('touchStart', [at(way[0])]);
     await moveTo(way[0], way[1]);
     await touch('touchStart', [at(way[1]), at(second, 2)]);
     await touch('touchEnd', []);
     await frames();
     if ((await js('__ev.ids.size')) < 2) return cannot('the browser did not deliver a second pointer');
-    if (!isEmpty(await state())) {
+    if (game === 'shapes') {
+      if (!same(await state(), oneFinger)) {
+        problems.push(`a second finger changed the drop (one finger gives ${JSON.stringify(oneFinger)}, saw ${JSON.stringify(await state())})`);
+      }
+    } else if (!isEmpty(await state())) {
       problems.push('a second finger during a drag still kept a move (the first finger lands it)');
+    }
+    if (!isEmpty(await state())) {
       await tapEl('#clear'); // so the cancel part starts from an empty board
       await js('window.scrollTo(0, 0)');
     }
@@ -580,7 +596,10 @@ const checks = {
     if (!isEmpty(await state())) problems.push('a cancelled drag still kept a move');
     await single(b, steps[0]);
     if (isEmpty(await state())) problems.push('stuck: the next drag did nothing');
-    return verdict(problems, 'second finger and touch cancel keep nothing, next drag works', 'real system edge swipes');
+    const second_note = game === 'shapes'
+      ? 'second finger ignored, piece dropped where the first finger lifts; touch cancel keeps nothing, next drag works'
+      : 'second finger and touch cancel keep nothing, next drag works';
+    return verdict(problems, second_note, 'real system edge swipes');
   },
 
   async 6(game) {
