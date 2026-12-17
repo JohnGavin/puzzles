@@ -22,6 +22,11 @@ import { solve as solveBridges } from '../src/core/bridges/solver.js';
 import { solve as solvePearls } from '../src/core/pearls/solver.js';
 import { solve as solveFences } from '../src/core/fences/solver.js';
 import { solve as solveShapes } from '../src/core/shapes/solver.js';
+import { solve as solveLamps } from '../src/core/lamps/solver.js';
+import { boardOf as lampsBoardOf } from '../src/core/lamps/format.js';
+import { poolFor as lampsPoolFor } from '../src/core/lamps/pool.js';
+import { check as checkLamps } from '../src/core/lamps/rules.js';
+import { BAD_WALL_FRAMES } from '../src/render/wall_frame.js';
 import { check as checkBridges } from '../src/core/bridges/rules.js';
 import { check as checkPearls } from '../src/core/pearls/rules.js';
 import { check as checkFences } from '../src/core/fences/rules.js';
@@ -37,7 +42,7 @@ import { LIFT } from '../src/input/shapes_logic.js';
 import { layoutShapes } from '../src/ui/shapes_layout.js';
 import { helpLines } from '../src/ui/help_logic.js';
 
-const GAMES = ['bridges', 'pearls', 'shapes', 'fences'];
+const GAMES = ['bridges', 'pearls', 'shapes', 'fences', 'lamps'];
 const VIEWPORTS = [
   { width: 390, height: 844 },
   { width: 360, height: 640 },
@@ -68,6 +73,7 @@ const POOLS = {
   pearls: [await readPool('pearls'), pearlsPoolFor],
   shapes: [await readPool('shapes'), shapesPoolFor],
   fences: [await readPool('fences'), fencesPoolFor],
+  lamps: [await readPool('lamps'), lampsPoolFor],
 };
 const poolCount = (game, size, difficulty) => POOLS[game][1](POOLS[game][0], { size, difficulty }).length;
 
@@ -263,7 +269,7 @@ async function record() {
   const rec = await js(`(() => {
     const g = document.querySelector('#game').value;
     const s = document.querySelector('#size').value, d = document.querySelector('#level').value;
-    const key = { bridges: 'puzzles.bridges.v2', pearls: 'pearls.v1', shapes: 'shapes.v1', fences: 'fences.v1' }[g];
+    const key = { bridges: 'puzzles.bridges.v2', pearls: 'pearls.v1', shapes: 'shapes.v1', fences: 'fences.v1', lamps: 'lamps.v1' }[g];
     const text = localStorage.getItem(key + '.level.' + s + '.' + d);
     return { game: g, size: Number(s), difficulty: d, data: text && JSON.parse(text) };
   })()`);
@@ -275,9 +281,10 @@ async function state() {
   const { game, data } = await record();
   if (game === 'bridges') return data.bridges;
   if (game === 'shapes') return data.placed;
+  if (game === 'lamps') return { lamps: data.lamps, marks: data.marks };
   return { lines: data.lines, marks: data.marks };
 }
-const isEmpty = (s) => (Array.isArray(s) ? s.length === 0 : s.lines.length === 0 && s.marks.length === 0);
+const isEmpty = (s) => (Array.isArray(s) ? s.length === 0 : (s.lines ?? s.lamps).length === 0 && s.marks.length === 0);
 
 // Screen geometry of the board now showing.
 async function board() {
@@ -298,14 +305,14 @@ const xy = (id) => id.split(',').map(Number);
 const edgeEnds = (edge) => edge.split('|').map(xy);
 
 function solutionOf(game, puzzle) {
-  const solve = { bridges: solveBridges, pearls: solvePearls, shapes: solveShapes, fences: solveFences }[game];
+  const solve = { bridges: solveBridges, pearls: solvePearls, shapes: solveShapes, fences: solveFences, lamps: solveLamps }[game];
   const r = solve(puzzle, BUDGET);
   if (game === 'shapes') {
     if (!r.solutions?.length) throw new Error('solver gave no solution');
     return r.solutions[0];
   }
   if (!r.solution) throw new Error('solver gave no solution');
-  if (game === 'bridges') return r.solution;
+  if (game === 'bridges' || game === 'lamps') return r.solution;
   return r.solution.map((s) => `${s.a}|${s.b}`);
 }
 
@@ -319,6 +326,7 @@ const trayPoint = (b, piece) => {
   const s = b.layout.slots[piece];
   return b.shift({ x: s.x + s.w / 2, y: s.y + s.h / 2 });
 };
+const cellPoint = (b, id) => b.point(...xy(id));
 // The finger path for one step of a solution.
 function path(b, step) {
   if (b.game === 'bridges') {
@@ -326,6 +334,8 @@ function path(b, step) {
     return [b.point(p.x, p.y), b.point(q.x, q.y)];
   }
   if (b.game === 'shapes') return [trayPoint(b, step[0]), shapeTarget(b, ...step)];
+  // Lamps has no drag: a "drag" from a cell to itself is a tap.
+  if (b.game === 'lamps') return [cellPoint(b, step), cellPoint(b, step)];
   return edgeEnds(step).map(([x, y]) => b.point(x, y));
 }
 async function play(b, step) {
@@ -499,17 +509,22 @@ const checks = {
     const start = 40;
     await js(`window.scrollTo(0, ${start})`);
     await sleep(100);
-    const way = path(b, steps[0]).map((p) => ({ x: p.x, y: p.y - start }));
+    const lamps = game === 'lamps';
+    const ends = lamps ? [cellPoint(b, steps[0]), cellPoint(b, steps[1])] : path(b, steps[0]);
+    const way = ends.map((p) => ({ x: p.x, y: p.y - start }));
     await drag(...way);
     await sleep(300);
     const r = await js('({ y: window.scrollY, zoom: window.visualViewport.scale, sel: String(window.getSelection()) })');
-    const moved = !isEmpty(await state());
-    if (!moved) problems.push('the drag did not draw or place anything');
+    if (lamps) {
+      if (!isEmpty(await state())) problems.push('a drag changed the board');
+      await tap(way[0]);
+      if (isEmpty(await state())) problems.push('a tap after the drag did nothing');
+    } else if (isEmpty(await state())) problems.push('the drag did not draw or place anything');
     if (Math.abs(r.y - start) > 1) problems.push(`page scrolled ${Math.round(r.y - start)}px during a board drag`);
     if (r.zoom !== 1) problems.push(`page zoomed to ${r.zoom}`);
     if (r.sel) problems.push('text was selected');
-    if (!problems.length && control === 0) return cannot('drag draws; the control drag did not scroll, so "no scroll" is unproven');
-    return verdict(problems, `drag draws, no scroll/zoom/selection (control drag off the board scrolled ${Math.round(control)}px); pinch and long-press not tried`);
+    if (!problems.length && control === 0) return cannot('the board responds; the control drag did not scroll, so "no scroll" is unproven');
+    return verdict(problems, `${lamps ? 'drag does nothing, a tap places' : 'drag draws'}, no scroll/zoom/selection (control drag off the board scrolled ${Math.round(control)}px); pinch and long-press not tried`);
   },
 
   async 4(game) {
@@ -538,6 +553,19 @@ const checks = {
       await tap(b.shift({ x: area.x + (x + cx + 0.5) * cell, y: area.y + (y + cy + 0.5) * cell }));
       if ((await state()).length !== 0) problems.push('tap did not return the piece');
       return verdict(problems, 'tap returns the piece');
+    }
+    if (game === 'lamps') {
+      const cell = cellPoint(b, steps[0]);
+      const cycle = [];
+      for (let i = 0; i < 3; i++) {
+        await tap(cell);
+        const s = await state();
+        cycle.push(s.lamps.length ? 'lamp' : s.marks.length ? 'x' : 'empty');
+      }
+      if (!same(cycle, ['lamp', 'x', 'empty'])) problems.push(`expected lamp, x, empty; saw ${cycle}`);
+      await tap(cellPoint(b, b.puzzle.walls[0].cell));
+      if (!isEmpty(await state())) problems.push('a tap on a wall changed the board');
+      return verdict(problems, 'lamp, x, empty; a tap on a wall does nothing');
     }
     const [p, q] = path(b, steps[0]);
     const mid = between(p, q, 0.5);
@@ -581,7 +609,7 @@ const checks = {
         problems.push(`a second finger changed the drop (one finger gives ${JSON.stringify(oneFinger)}, saw ${JSON.stringify(await state())})`);
       }
     } else if (!isEmpty(await state())) {
-      problems.push('a second finger during a drag still kept a move (the first finger lands it)');
+      problems.push(`a second finger during a ${game === 'lamps' ? 'tap' : 'drag'} still kept a move (the first finger lands it)`);
     }
     if (!isEmpty(await state())) {
       await tapEl('#clear'); // so the cancel part starts from an empty board
@@ -686,6 +714,7 @@ const checks = {
       if (!(plain <= 1 && marked >= 6)) problems.push(`no underline under the wrong island (${plain}/7 before, ${marked}/7 after)`);
       return verdict(problems, 'wrong count: underline under the number, status says why');
     }
+    if (game === 'lamps') return lampsRules(b);
     // Pearls and Fences: make a branch at a dot.
     const w = game === 'pearls' ? b.puzzle.topology.w : b.puzzle.width + 1;
     const top = squareTopology(w, w);
@@ -747,7 +776,7 @@ const checks = {
   },
 
   async 9(game) {
-    if (game !== 'pearls' && game !== 'fences') return null;
+    if (game !== 'pearls' && game !== 'fences' && game !== 'lamps') return null;
     await fresh(game);
     const { b, steps } = await setUp();
     await single(b, steps[0]);
@@ -867,11 +896,11 @@ const checks = {
     await fresh(game);
     const hidden = (id) => js(`document.getElementById('${id}-label').getClientRects().length === 0`);
     const problems = [];
-    const want = { bridges: ['grid', 'circles'], pearls: ['grid'], shapes: [], fences: [] }[game];
+    const want = { bridges: ['grid', 'circles'], pearls: ['grid'], shapes: [], fences: [], lamps: [] }[game];
     for (const id of ['grid', 'circles']) {
       if ((await hidden(id)) === want.includes(id)) problems.push(`${id} toggle ${want.includes(id) ? 'missing' : 'should not show'}`);
     }
-    if (game === 'shapes' || game === 'fences') return verdict(problems, 'no toggles, as designed');
+    if (!want.length) return verdict(problems, 'no toggles, as designed');
     for (const id of want) {
       const before = await shot();
       await tapEl(`#${id}`);
@@ -934,18 +963,31 @@ const checks = {
       const [p, q] = path(b, steps.at(-1));
       await tap(between(p, q, 0.5));
     }
+    if (game === 'lamps') {
+      // An x mark too: two taps on a cell the first lamp does not light.
+      const { white, sight } = lampsBoardOf(b.puzzle);
+      const dark = white.find((c) => c !== steps[0] && !sight.get(steps[0]).includes(c));
+      if (!dark) return cannot('no dark cell for an x mark');
+      await tap(cellPoint(b, dark));
+      await tap(cellPoint(b, dark));
+      if ((await state()).marks.length !== 1) throw new Error('could not place an x mark');
+    }
     const img = await shot(`16-${game}-dark`);
     const bg = await cssColour('--bg');
     const problems = [];
     const seenBg = img.px(b.rect.left + 1, b.rect.top + 1);
     if (far(seenBg, bg) || lum(seenBg) > 0.1) problems.push('the board did not turn dark');
-    const names = { bridges: ['--text', '--bridge'], pearls: ['--ink', '--pearl-white', '--bridge'], shapes: ['--ink'], fences: ['--text', '--ink', '--bridge'] }[game];
+    const names = { bridges: ['--text', '--bridge'], pearls: ['--ink', '--pearl-white', '--bridge'], shapes: ['--ink'], fences: ['--text', '--ink', '--bridge'], lamps: ['--lamp', '--wall', '--wall-text', '--ink'] }[game];
+    // What each colour is drawn on, where that is not the page background.
+    const under = game === 'lamps' ? { '--lamp': '--lit', '--wall-text': '--wall' } : {};
     const ratios = [];
     for (const name of names) {
       const c = await cssColour(name);
-      const r = contrast(c, bg);
-      ratios.push(`${name.slice(2)} ${r.toFixed(1)}`);
-      if (r < 3) problems.push(`${name} contrast ${r.toFixed(1)} on the dark background`);
+      const ground = under[name] ? await cssColour(under[name]) : bg;
+      const where = under[name] ? under[name].slice(2) : 'the dark background';
+      const r = contrast(c, ground);
+      ratios.push(`${name.slice(2)} ${r.toFixed(1)}${under[name] ? ` on ${where}` : ''}`);
+      if (r < 3) problems.push(`${name} contrast ${r.toFixed(1)} on ${where}`);
       // Lit spheres are shaded, so only flat colours are looked for on screen.
       if (name !== '--pearl-white' && countColour(img, b.rect, c) < 5) problems.push(`${name} colour is not on screen`);
     }
@@ -953,6 +995,7 @@ const checks = {
     await sleep(500);
     if (anim.n || anim.t) problems.push(`${anim.n} animations, ${anim.t} transitions with reduced motion`);
     if (!(await shot()).data.equals(img.data)) problems.push('the screen changed while idle');
+    if (game === 'lamps') ratios.push(`(lit on background only ${contrast(await cssColour('--lit'), bg).toFixed(1)}, not judged)`);
     return verdict(problems, `contrast ${ratios.join(', ')}; nothing animates`);
   },
 
@@ -1040,6 +1083,104 @@ const checks = {
   },
 };
 
+// Lamps item 7: the three wrong positions, each looked for on screen as a shape.
+async function lampsRules(b) {
+  const problems = [];
+  const { white, walls, sight, beside } = lampsBoardOf(b.puzzle);
+  const colour = async (name) => cssColour(name);
+  const close = (a, c) => !far(a, c);
+  // A point at (dx, dy) cells from a cell centre.
+  const pixel = (img, id, dx, dy) => {
+    const [x, y] = xy(id);
+    const p = b.point(x + dx, y + dy);
+    return img.px(p.x, p.y);
+  };
+  const says = async (words) => {
+    const st = await status();
+    if (st.state !== 'invalid' || !st.text.includes(words)) problems.push(`status: "${st.text}" (${st.state})`);
+  };
+  const clear = async () => {
+    await tapEl('#clear');
+    await js('window.scrollTo(0, 0)');
+    if (!isEmpty(await state())) throw new Error('could not empty the board');
+  };
+  const bad = await colour('--bad');
+
+  // Two lamps in sight of each other: a ring round each.
+  const first = white.find((c) => sight.get(c).length);
+  if (!first) return cannot('no two white cells in sight of each other');
+  await tap(cellPoint(b, first));
+  const before = pixel(await shot(), first, 0.42, 0);
+  await tap(cellPoint(b, sight.get(first)[0]));
+  await says('two lamps light each other');
+  const ringed = pixel(await shot('07-lamps-clash'), first, 0.42, 0);
+  if (close(before, bad) || !close(ringed, bad)) problems.push('no ring round a lamp that lights another');
+
+  // Too many lamps beside a number: a frame, an underline, and an outline that
+  // differs in brightness from the wall and from the frame.
+  const over = [...walls].find(([cell, n]) => n !== null && beside.get(cell).length > n);
+  if (!over) return cannot('no wall on this board can get too many lamps');
+  const [wall, n] = over;
+  await clear();
+  for (const cell of beside.get(wall).slice(0, n + 1)) await tap(cellPoint(b, cell));
+  await says('a number has too many lamps beside it');
+  const img = await shot('07-lamps-number');
+  const [frame, outline] = BAD_WALL_FRAMES;
+  // Sampled on the left side, level with the number's centre.
+  const onFrame = pixel(img, wall, -frame.half, 0);
+  const onOutline = pixel(img, wall, -(outline?.half ?? 0.355), 0);
+  const onWall = pixel(img, wall, -0.27, 0);
+  if (!close(onFrame, bad)) problems.push('no frame round the wrong number');
+  if (!close(pixel(img, wall, 0, 0.27), await colour('--wall-text'))) problems.push('no underline under the wrong number');
+  const ratios = [contrast(onOutline, onWall), contrast(onOutline, onFrame)];
+  if (ratios.some((r) => r < 3)) {
+    problems.push(`the mark on the wrong number does not stand out by brightness (${ratios.map((r) => r.toFixed(1))} to wall and frame)`);
+  }
+
+  // The same mark in the dark theme.
+  await media('dark');
+  await sleep(100);
+  const night = await shot('07-lamps-number-dark');
+  const darkRatios = [
+    contrast(pixel(night, wall, -(outline?.half ?? 0.355), 0), pixel(night, wall, -0.27, 0)),
+    contrast(pixel(night, wall, -(outline?.half ?? 0.355), 0), pixel(night, wall, -frame.half, 0)),
+  ];
+  if (darkRatios.some((r) => r < 3)) {
+    problems.push(`dark theme: the mark on the wrong number does not stand out by brightness (${darkRatios.map((r) => r.toFixed(1))} to wall and frame)`);
+  }
+  await media();
+  await sleep(100);
+
+  // A dark cell nothing can light: a hollow square. The rule checker picks the
+  // fewest lamps (up to three, none in sight of another) that leave such a cell.
+  let found = null;
+  const search = (lamps, from) => {
+    const hit = checkLamps(b.puzzle, lamps).violations.find((v) => v.kind === 'unlightable');
+    if (hit) {
+      if (!found || lamps.length < found.lamps.length) found = { lamps: [...lamps], cell: hit.cells[0] };
+      return;
+    }
+    if (lamps.length === 3 || (found && lamps.length + 1 >= found.lamps.length)) return;
+    for (let i = from; i < white.length; i++) {
+      if (lamps.some((c) => sight.get(c).includes(white[i]))) continue;
+      search([...lamps, white[i]], i + 1);
+    }
+  };
+  search([], 0);
+  if (found) {
+    await clear();
+    for (const cell of found.lamps) await tap(cellPoint(b, cell));
+    await says('');
+    const after = await shot('07-lamps-stuck');
+    if (!close(pixel(after, found.cell, -0.25, 0), bad)) problems.push('no hollow square on a cell nothing can light');
+  }
+  return verdict(
+    problems,
+    `ring on clashing lamps; frame, underline and outline (${ratios.map((r) => r.toFixed(1)).join(' and ')}:1 to wall and frame, ${darkRatios.map((r) => r.toFixed(1)).join(' and ')}:1 in the dark theme) on a wrong number; status says why${found ? '; hollow square on a cell nothing can light' : ''}`,
+    found ? '' : 'the hollow square on a cell nothing can light (no position found on this board)',
+  );
+}
+
 // ---- planted faults: each must turn its item away from PASS ------------------
 let plantedSkip = false;
 const inPage = (code) => () => (plant = code);
@@ -1051,6 +1192,9 @@ const FAULTS = [
   { item: 8, game: 'bridges', what: 'one solution step left out', arm: () => (plantedSkip = true) },
   { item: 15, game: 'shapes', what: 'Close button dead', arm: inPage("document.querySelector('#help-close').addEventListener('click', (e) => e.stopImmediatePropagation(), true); document.querySelector('#help').close = () => {}") },
   { item: 16, game: 'pearls', what: 'dark ink painted the background colour', arm: inPage("document.head.insertAdjacentHTML('beforeend', '<style>:root{--ink:#16181c !important}</style>')") },
+  { item: 4, game: 'lamps', what: 'the second and later taps swallowed', arm: inPage("let n = 0; document.addEventListener('pointerdown', (e) => { if (e.target.id === 'board' && ++n > 1) e.stopImmediatePropagation(); }, true)") },
+  { item: 8, game: 'lamps', what: 'one solution step left out', arm: () => (plantedSkip = true) },
+  { item: 16, game: 'lamps', what: 'dark walls painted the background colour', arm: inPage("document.head.insertAdjacentHTML('beforeend', '<style>:root{--wall:#16181c !important}</style>')") },
   { item: 17, game: 'bridges', what: 'the Size list loses its name', arm: inPage("document.querySelector('#size').parentElement.querySelector('.name').remove()") },
 ];
 

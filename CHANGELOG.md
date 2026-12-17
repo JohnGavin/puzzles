@@ -9,6 +9,8 @@
 - `data/lamps_pool.json` from `tools/generate_lamps.mjs` (`--check` compares byte for byte): five boards per size at easy, medium and hard. Expert: none at 5x5 and 7x7 (greyed out), one at 10x10.
 - Wrong states are shown by shape as well as colour: a ring round a lamp that lights another, a framed and underlined wall number, a hollow square on a cell nothing can light.
 - `docs/lamps_device_checklist.md`, every item NOT YET RUN.
+- The mark on a wrong wall number gained a thin outline, so it stands out by brightness as well as hue (`src/render/wall_frame.js`).
+- `tools/phone_check.mjs` and `docs/phone_checklist.md` now cover Lamps.
 
 ### Fences: a fourth game
 
