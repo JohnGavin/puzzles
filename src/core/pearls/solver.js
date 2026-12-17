@@ -84,40 +84,76 @@ export function createModel(puzzle, topology) {
     return ways;
   });
 
+  // The same facts as `inc` and `shapes` in flat arrays. fits() and local() are
+  // where the generator spends its time, so they allocate nothing.
+  const around = inc.map((list) => Int32Array.from(list, (s) => s.edge));
+
   const degree = (dom, n) => {
+    const edges = around[n];
     let count = 0;
-    for (const s of inc[n]) if (dom[s.edge] === LINE) count += 1;
+    for (let i = 0; i < edges.length; i++) if (dom[edges[i]] === LINE) count += 1;
     return count;
   };
 
-  function fits(dom, way) {
-    for (const [edge, value] of way) if (dom[edge] !== OPEN && dom[edge] !== value) return false;
-    // No node may end up with three segments.
+  // One way, ready to test: its edges and values, the value it gives each edge
+  // (OPEN = says nothing), and for each node its segments touch, those segments.
+  function compile(way) {
+    const gives = new Uint8Array(E);
+    const touched = new Map(); // node -> the way's LINE edges there
     for (const [edge, value] of way) {
-      if (value !== LINE || dom[edge] === LINE) continue;
+      gives[edge] = value;
+      if (value !== LINE) continue;
       for (const n of ends[edge]) {
-        let extra = 0;
-        for (const [other, v] of way) if (v === LINE && dom[other] === OPEN && ends[other].includes(n)) extra += 1;
-        if (degree(dom, n) + extra > 2) return false;
+        if (!touched.has(n)) touched.set(n, []);
+        touched.get(n).push(edge);
       }
+    }
+    return {
+      edges: Int32Array.from(way, (w) => w[0]),
+      values: Uint8Array.from(way, (w) => w[1]),
+      gives,
+      nodes: Int32Array.from(touched.keys()),
+      lines: Array.from(touched.values(), (list) => Int32Array.from(list)),
+    };
+  }
+  const pearlWays = shapes.map((ways) => ways.map(compile));
+
+  function fits(dom, way) {
+    const { edges, values, nodes, lines } = way;
+    for (let i = 0; i < edges.length; i++) {
+      const now = dom[edges[i]];
+      if (now !== OPEN && now !== values[i]) return false;
+    }
+    // No node may end up with three segments.
+    for (let k = 0; k < nodes.length; k++) {
+      const mine = lines[k];
+      let extra = 0;
+      for (let i = 0; i < mine.length; i++) if (dom[mine[i]] === OPEN) extra += 1;
+      if (extra > 0 && degree(dom, nodes[k]) + extra > 2) return false;
     }
     return true;
   }
 
+  const live = []; // the ways of one pearl that still fit; reused
+
+  // Fills `live` for one pearl and returns how many there are.
+  function fitting(dom, ways) {
+    let count = 0;
+    for (let i = 0; i < ways.length; i++) if (fits(dom, ways[i])) live[count++] = ways[i];
+    return count;
+  }
+
   function local(dom) {
     let changed = true;
-    const set = (edge, value) => {
-      dom[edge] = value;
-      changed = true;
-    };
     while (changed) {
       changed = false;
       for (let n = 0; n < N; n++) {
+        const edges = around[n];
         let on = 0;
         let open = 0;
-        for (const s of inc[n]) {
-          if (dom[s.edge] === LINE) on += 1;
-          else if (dom[s.edge] === OPEN) open += 1;
+        for (let i = 0; i < edges.length; i++) {
+          if (dom[edges[i]] === LINE) on += 1;
+          else if (dom[edges[i]] === OPEN) open += 1;
         }
         if (on > 2 || (on === 1 && open === 0)) return false;
         if (open === 0) continue;
@@ -125,14 +161,22 @@ export function createModel(puzzle, topology) {
         if (on === 2) value = NONE;
         else if (open === 1) value = on === 1 ? LINE : NONE;
         if (value === OPEN) continue;
-        for (const s of inc[n]) if (dom[s.edge] === OPEN) set(s.edge, value);
+        for (let i = 0; i < edges.length; i++) if (dom[edges[i]] === OPEN) dom[edges[i]] = value;
+        changed = true;
       }
-      for (const ways of shapes) {
-        const live = ways.filter((way) => fits(dom, way));
-        if (live.length === 0) return false;
+      for (let p = 0; p < pearlWays.length; p++) {
+        const count = fitting(dom, pearlWays[p]);
+        if (count === 0) return false;
         // Whatever every remaining way agrees on is certain.
-        for (const [edge, value] of live[0]) {
-          if (dom[edge] === OPEN && live.every((way) => way.some(([e, v]) => e === edge && v === value))) set(edge, value);
+        const { edges, values } = live[0];
+        for (let i = 0; i < edges.length; i++) {
+          if (dom[edges[i]] !== OPEN) continue;
+          let agreed = true;
+          for (let j = 1; agreed && j < count; j++) agreed = live[j].gives[edges[i]] === values[i];
+          if (agreed) {
+            dom[edges[i]] = values[i];
+            changed = true;
+          }
         }
       }
     }
@@ -273,13 +317,13 @@ export function createModel(puzzle, topology) {
       }
     }
     if (pick !== -1) return pick;
-    for (const ways of shapes) {
-      const live = ways.filter((way) => fits(dom, way));
-      if (live.length >= best) continue;
-      const guess = live[0].find(([edge]) => dom[edge] === OPEN);
-      if (guess) {
-        best = live.length;
-        pick = guess[0];
+    for (const ways of pearlWays) {
+      const count = fitting(dom, ways);
+      if (count >= best) continue;
+      const guess = live[0].edges.find((edge) => dom[edge] === OPEN);
+      if (guess !== undefined) {
+        best = count;
+        pick = guess;
       }
     }
     return pick !== -1 ? pick : dom.indexOf(OPEN);
