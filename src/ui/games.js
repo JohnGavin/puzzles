@@ -2,6 +2,12 @@
 // (main.js) is the same for all. Pure: storage, seeds, the generator and the
 // pools are passed in.
 
+import { check as checkLamps } from '../core/lamps/rules.js';
+import * as lampsSave from '../core/lamps/save.js';
+import * as lampsPools from '../core/lamps/pool.js';
+import { lampStroke, initialLampStroke } from '../input/lamps_logic.js';
+import { createLampsSession } from './lamps_session.js';
+import { buildLampsView, lampsStatusText } from './lamps_viewmodel.js';
 import { check as checkFences } from '../core/fences/rules.js';
 import * as fencesSave from '../core/fences/save.js';
 import * as fencesPools from '../core/fences/pool.js';
@@ -30,7 +36,7 @@ import { buildView, statusText, refusalText } from './viewmodel.js';
 import { buildPearlsView, pearlsStatusText } from './pearls_viewmodel.js';
 
 export const GAME_KEY = 'games.v1.current';
-export const GAME_IDS = Object.freeze(['bridges', 'pearls', 'shapes', 'fences']);
+export const GAME_IDS = Object.freeze(['bridges', 'pearls', 'shapes', 'fences', 'lamps']);
 export const readGame = (text) => (GAME_IDS.includes(text) ? text : 'bridges');
 
 // apply(effect, puzzle, state) -> {next?, preview, flash?, message?}
@@ -186,7 +192,46 @@ function fencesGame({ get, set, fencesPool }) {
   };
 }
 
-// {get, set, bridgesPool, pool (Pearls), shapesPool, fencesPool} -> {bridges, pearls, shapes, fences}
+function lampsGame({ get, set, lampsPool }) {
+  const session = createLampsSession({ get, set, pool: lampsPool });
+  return {
+    id: 'lamps',
+    title: 'Lamps',
+    sizes: lampsPools.POOL_SIZES,
+    levels: lampsPools.POOL_LEVELS,
+    hasCircles: false,
+    hasGrid: false, // the cells are always drawn
+    noneLabel: 'none found',
+    empty: lampsSave.EMPTY_STATE,
+    readSettings: () => lampsSave.readSettings(get(lampsSave.SETTINGS_KEY)),
+    writeSettings: (s) => set(lampsSave.SETTINGS_KEY, lampsSave.serialiseSettings(s)),
+    available: (level) => session.count(level) > 0,
+    nearest: (level) => lampsPools.nearestLevel(lampsPool, level) ?? level,
+    canReset: (level) => session.count(level) > 1,
+    resume: session.resume,
+    open: session.open,
+    fresh: session.fresh,
+    save: session.save,
+    blank: ({ size }) => ({ width: size, height: size, walls: [] }),
+    check: (puzzle, state) => checkLamps(puzzle, state.lamps),
+    view: (puzzle, state, result) => buildLampsView(puzzle, state, result),
+    statusText: lampsStatusText,
+    describe: (p) => `Lamps board, ${p.width} by ${p.height}, ${p.walls.length} walls`,
+    stroke: (stroke, puzzle, state, ev) => lampStroke(stroke ?? initialLampStroke, puzzle, state, ev),
+    apply(effect) {
+      if (effect.type === 'commit') return { next: effect.state, preview: null };
+      return { preview: null };
+    },
+  };
+}
+
+// {get, set, bridgesPool, pool (Pearls), shapesPool, fencesPool, lampsPool} -> {bridges, pearls, shapes, fences, lamps}
 export function createGames(deps) {
-  return { bridges: bridgesGame(deps), pearls: pearlsGame(deps), shapes: shapesGame(deps), fences: fencesGame(deps) };
+  return {
+    bridges: bridgesGame(deps),
+    pearls: pearlsGame(deps),
+    shapes: shapesGame(deps),
+    fences: fencesGame(deps),
+    lamps: lampsGame(deps),
+  };
 }

@@ -33,6 +33,10 @@ export function readTheme(el = document.documentElement) {
     bad: get('--bad'),
     good: get('--good'),
     accent: get('--accent'),
+    lit: get('--lit'),
+    wall: get('--wall'),
+    wallText: get('--wall-text'),
+    lamp: get('--lamp'),
     ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((i) => [`piece${i}`, get(`--piece-${i}`)])),
   };
 }
@@ -71,6 +75,9 @@ function numberTexture(text, color, size, em) {
 //   marks: [{x, y}],                              // "no line here"
 //   islands: [{x, y, n, state: 'ok'|'bad', tone: 'text'|'good'|'bad'}],
 //   bridges: [{from: {x, y}, to: {x, y}, count, bad}],
+//   walls: [{x, y, n, bad}],                      // Lamps: black cells, n or null
+//   lit: [{x, y}], stuck: [{x, y}],               // Lamps: lit cells; cells nothing can light
+//   lamps: [{x, y, tone: 'lamp'|'bad'|'good'}],
 //   solved: boolean,
 //   preview: {from: {x, y}, to: {x, y}} | null,   // drag in progress
 //   flash: [{from, to}] | null,                   // a refused move
@@ -306,6 +313,68 @@ export function createBoard(canvas, initialView, onFirstFrame) {
       );
       ring.position.set(wx(d.x), wy(d.y), 0.3);
       s.add(ring);
+    }
+
+    // Lamps: lit cells behind the grid lines, walls over them. A wrong number
+    // gets a frame and an underline; a lamp that lights another gets a ring; a
+    // cell nothing can light gets a hollow square. Shapes, not only colour.
+    const addCell = (c, size, color, z) => {
+      const m = new THREE.Mesh(
+        track(new THREE.PlaneGeometry(size, size)),
+        track(new THREE.MeshBasicMaterial({ color })),
+      );
+      m.position.set(wx(c.x), wy(c.y), z);
+      s.add(m);
+    };
+    const addFrame = (c, half, thickness, color, z) => {
+      const cx = wx(c.x);
+      const cy = wy(c.y);
+      const end = half + thickness / 2;
+      for (const side of [-half, half]) {
+        addBar(s, cx - end, cy + side, cx + end, cy + side, thickness, color, z);
+        addBar(s, cx + side, cy - end, cx + side, cy + end, thickness, color, z);
+      }
+    };
+    for (const c of view.lit ?? []) addCell(c, 1, theme.lit, -0.05);
+    for (const c of view.walls ?? []) {
+      addCell(c, 0.98, theme.wall, 0.05);
+      if (c.n !== null) {
+        const label = new THREE.Mesh(
+          track(new THREE.PlaneGeometry(1, 1)),
+          track(new THREE.MeshBasicMaterial({ map: numberFor(c.n, theme.wallText, CLUE_EM), transparent: true })),
+        );
+        label.position.set(wx(c.x), wy(c.y), 0.15);
+        s.add(label);
+      }
+      if (c.bad) {
+        addFrame(c, 0.41, 0.1, theme.bad, 0.16);
+        addBar(s, wx(c.x) - 0.18, wy(c.y) - 0.27, wx(c.x) + 0.18, wy(c.y) - 0.27, 0.06, theme.wallText, 0.17);
+      }
+    }
+    for (const c of view.stuck ?? []) addFrame(c, 0.25, 0.08, theme.bad, 0.2);
+    for (const l of view.lamps ?? []) {
+      const cx = wx(l.x);
+      const cy = wy(l.y);
+      const color = l.tone === 'bad' ? theme.bad : l.tone === 'good' ? theme.good : theme.lamp;
+      const bulb = new THREE.Mesh(
+        track(new THREE.CircleGeometry(0.19, 32)),
+        track(new THREE.MeshBasicMaterial({ color })),
+      );
+      bulb.position.set(cx, cy, 0.3);
+      s.add(bulb);
+      for (let i = 0; i < 8; i++) {
+        const dx = Math.cos((i * Math.PI) / 4);
+        const dy = Math.sin((i * Math.PI) / 4);
+        addBar(s, cx + dx * 0.24, cy + dy * 0.24, cx + dx * 0.34, cy + dy * 0.34, 0.06, color, 0.3);
+      }
+      if (l.tone === 'bad') {
+        const ring = new THREE.Mesh(
+          track(new THREE.RingGeometry(0.38, 0.46, 40)),
+          track(new THREE.MeshBasicMaterial({ color: theme.bad })),
+        );
+        ring.position.set(cx, cy, 0.31);
+        s.add(ring);
+      }
     }
 
     // Pearls: outline disc behind a lit sphere, ringed in red when a rule is

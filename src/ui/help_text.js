@@ -58,4 +58,14 @@ export const HELP = Object.freeze({
       'Tap between two dots: a line, then an x (no line here), then empty again.',
     ],
   },
+  lamps: {
+    goal: 'Put lamps in white cells until every white cell is lit.',
+    rules: [
+      'A lamp lights its own row and column, as far as the next black wall.',
+      'No lamp may light another lamp.',
+      'A number on a wall is how many lamps sit beside it: up, down, left and right.',
+      'A wall with no number can have any number of lamps beside it.',
+    ],
+    controls: ['Tap a white cell: a lamp, then an x (no lamp here), then empty again.'],
+  },
 });
