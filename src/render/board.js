@@ -12,6 +12,7 @@ import {
   CLEAR_RING,
   BRIDGE_OFFSET,
 } from '../core/view.js';
+import { BAD_WALL_FRAMES, BAD_WALL_UNDERLINE } from './wall_frame.js';
 
 // Cap at 3 (was 2): on a 2.875x phone a cap of 2 upscaled the canvas and blurred the
 // island numbers (owner's phone test, #1). 3 covers current phones at native sharpness.
@@ -347,8 +348,9 @@ export function createBoard(canvas, initialView, onFirstFrame) {
         s.add(label);
       }
       if (c.bad) {
-        addFrame(c, 0.41, 0.1, theme.bad, 0.16);
-        addBar(s, wx(c.x) - 0.18, wy(c.y) - 0.27, wx(c.x) + 0.18, wy(c.y) - 0.27, 0.06, theme.wallText, 0.17);
+        for (const f of BAD_WALL_FRAMES) addFrame(c, f.half, f.thickness, theme[f.tone], 0.16);
+        const u = BAD_WALL_UNDERLINE;
+        addBar(s, wx(c.x) - u.half, wy(c.y) - u.y, wx(c.x) + u.half, wy(c.y) - u.y, u.thickness, theme[u.tone], 0.17);
       }
     }
     for (const c of view.stuck ?? []) addFrame(c, 0.25, 0.08, theme.bad, 0.2);
