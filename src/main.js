@@ -285,3 +285,18 @@ if (board) {
 
   load();
 }
+
+// ---- offline: register the service worker (built bundle only) ----------------
+// The path is relative, so it works under a sub-path such as /puzzles/. Errors
+// go to the console only. Storage is asked to persist only in the installed app.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('./sw.js', { scope: './' })
+      .then(() => {
+        if (window.matchMedia('(display-mode: standalone)').matches) return navigator.storage?.persist?.();
+        return undefined;
+      })
+      .catch((err) => console.error('service worker:', err));
+  });
+}
