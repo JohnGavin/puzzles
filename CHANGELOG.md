@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Installable, offline web app
+
+- The site can be installed from Chrome's menu on a phone and played in airplane mode. No account, no fee.
+- `tools/vite_pwa_plugin.mjs` writes `manifest.webmanifest` and `sw.js` at build time; `src/sw/sw.js` is our own worker (atomic install into `puzzles-<hash>`, old caches deleted on activate, no `skipWaiting`). `src/main.js` registers `./sw.js` in the built page only.
+- The app name has one home, `<meta name="application-name">` in `index.html`. Icons are drawn by `tools/make_icons.mjs` (own PNG writer, `--check` runs in `npm test` and compares pixels).
+- `tools/offline_check.mjs` (headless Chrome, its own Pages-like server under `/puzzles/`): installability, precache, no request for the page on an online reload, five games drawn with the server stopped and the HTTP cache emptied, and the update path. Runs in `ci.yml` and before deploy in `pages.yml`. Each check was seen to fail once.
+- README "Install on your phone" with the kill switch; two new items in `docs/phone_checklist.md`; the plan is `docs/pwa_plan.md`.
+
 ### Lamps: a fifth game
 
 - Light every white cell; no lamp may light another; numbered walls (0 to 4) count the lamps beside them. 5x5, 7x7 and 10x10. A tap cycles lamp, x, empty.

@@ -26,6 +26,8 @@ Each check applies to every game unless the Games column says otherwise (B = Bri
 | 16 | Dark mode: numbers, pearls, lines, lamps, walls, x marks and outlines stay readable; reduced motion on means nothing animates | all | NOT YET RUN | NOT YET RUN | PASS (contrast measured) |
 | 17 | Screen reader: Game, Size and Level lists are named; the status line is announced after a move; the help popup is a dialog and focus returns to "?" | all | NOT YET RUN | NOT YET RUN | CANNOT-TELL: names, live line, dialog, focus ok; speech not heard |
 | 18 | Shapes only: the piece floats clear of the finger, a faint preview shows where it lands, a misfit goes back to the tray, touching pieces can be told apart without colour | S | NOT YET RUN | NOT YET RUN | PASS |
+| 19 | Install: on Android Chrome, More (⋮) → "Install and create shortcut" → Install; a "Puzzles" icon appears in the app drawer and opens full screen | - | n/a | NOT YET RUN | CANNOT-TELL: `tools/offline_check.mjs` sees no installability errors; the menu and the icon need a phone |
+| 20 | Airplane mode: launch "Puzzles" from the app drawer with the network off; all five games open and your saved progress is still there | all | n/a | NOT YET RUN | PASS in `tools/offline_check.mjs` (server stopped, not airplane mode) |
 
 ## Headless Chrome run
 

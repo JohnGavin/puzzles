@@ -6,6 +6,14 @@ The design is in [issue #1](../../issues/1). Status: milestone M4. Bridges and P
 
 **Play:** the site is live on GitHub Pages. `.github/workflows/pages.yml` publishes `dist/` on every push to `main`, and each run of it shows the address.
 
+## Install on your phone
+
+The site is an installable web app that works offline. On Android, open https://johngavin.github.io/puzzles/ once in Chrome, then More (⋮) → "Install and create shortcut" → Install (older Chrome versions call it "Add to home screen"). A "Puzzles" icon appears in the app drawer; after that it plays in airplane mode. Progress is kept in Chrome's storage for the site, shared by the browser and the installed app, so clearing Chrome's site data clears it.
+
+How it works: `tools/vite_pwa_plugin.mjs` writes `manifest.webmanifest` and `sw.js` at build time (the app name has one home, `<meta name="application-name">` in `index.html`; the icons are drawn by `tools/make_icons.mjs`). The worker (`src/sw/sw.js`, our own, no library) stores every built file under `puzzles-<hash>`. A new version installs in the background on an online launch and takes over only after the app has been fully closed, so a game is never swapped mid-play. `node tools/offline_check.mjs` (after `npm run build`; run in CI and before deploy) checks installability, the stored files, a reload with no request for the page, play with the server stopped, and the update.
+
+**Kill switch:** if a bad worker ever pins a bad version, ship one commit that replaces `src/sw/sw.js` with a worker that unregisters itself and deletes the `puzzles-*` caches (`self.registration.unregister()` in `activate`), then reload online once. The design is in [`docs/pwa_plan.md`](docs/pwa_plan.md).
+
 ## Run
 
 Needs Node 24 (see `.nvmrc`), or use the pinned shell: `nix-shell shell.nix`.
