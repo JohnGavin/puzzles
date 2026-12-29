@@ -9,7 +9,7 @@
 //
 // There is no skipWaiting: a new version takes over only after every window of
 // the app is closed, so a game is never swapped under the player's hands.
-// Kill switch: ship a sw.js that unregisters itself (see README).
+// Kill switch: PWA_KILL_SWITCH=1 ships src/sw/kill_sw.js instead (see README).
 
 const HASH = '__HASH__';
 const FILES = /* __FILES__ */ [];

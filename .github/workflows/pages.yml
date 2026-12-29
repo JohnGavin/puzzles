@@ -12,6 +12,11 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # The kill switch's one home (README, "Kill switch"). "1" ships a worker that removes the
+  # offline copy from every phone and builds a page that registers none. Normally "0".
+  PWA_KILL_SWITCH: "0"
+
 jobs:
   build:
     runs-on: ubuntu-latest

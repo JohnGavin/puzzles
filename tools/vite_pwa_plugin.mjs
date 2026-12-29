@@ -6,13 +6,20 @@
 // At build time it injects the manifest link and theme-color tags, writes
 // dist/manifest.webmanifest, and writes dist/sw.js from src/sw/sw.js with the
 // list and hash filled in.
+// Kill switch (one home: the env var PWA_KILL_SWITCH, "1" = on): the plugin then
+// writes src/sw/kill_sw.js as dist/sw.js, and defines __PWA_KILL__ so that
+// src/main.js does not register a worker.
 
 import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
-import { join, posix } from 'node:path';
+import { join, posix, resolve } from 'node:path';
 
 export const MANIFEST_FILE = 'manifest.webmanifest';
 export const WORKER_FILE = 'sw.js';
+export const KILL_ENV = 'PWA_KILL_SWITCH';
+
+// True only for the exact value "1", so an unset or empty variable never kills the app.
+export const killSwitchOn = (env = process.env) => env[KILL_ENV] === '1';
 export const ICON_FILES = [
   { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
   { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -66,6 +73,18 @@ export function readIdentity(html) {
   return { name, light: colours[0], dark: colours[1] };
 }
 
+// Writes dist/sw.js: the kill-switch worker as it is, or the normal worker filled in.
+export async function writeWorker({ root, outDir, kill }) {
+  if (kill) {
+    await writeFile(join(outDir, WORKER_FILE), await readFile(join(root, 'src/sw/kill_sw.js'), 'utf8'));
+    return { kill: true };
+  }
+  const { files, hash } = await precache(outDir);
+  const template = await readFile(join(root, 'src/sw/sw.js'), 'utf8');
+  await writeFile(join(outDir, WORKER_FILE), fillWorker(template, files, hash));
+  return { kill: false, files, hash };
+}
+
 export function manifestFor({ name, light }) {
   return {
     id: './',
@@ -85,13 +104,17 @@ export default function pwa() {
   let outDir = 'dist';
   let identity = null;
   let isBuild = false;
+  const kill = killSwitchOn();
   return {
     name: 'puzzles-pwa',
     apply: 'build',
+    config() {
+      return { define: { __PWA_KILL__: JSON.stringify(kill) } };
+    },
     configResolved(config) {
       isBuild = config.command === 'build';
       root = config.root;
-      outDir = join(config.root, config.build.outDir);
+      outDir = resolve(config.root, config.build.outDir);
     },
     async buildStart() {
       if (isBuild) identity = readIdentity(await readFile(join(root, 'index.html'), 'utf8'));
@@ -111,12 +134,11 @@ export default function pwa() {
       if (built.name !== identity.name || built.short_name !== identity.name) {
         throw new Error(`manifest name "${built.name}" differs from the application-name "${identity.name}"`);
       }
-      const { files, hash } = await precache(outDir);
+      const files = await listFiles(outDir);
       for (const icon of ICON_FILES) {
         if (!files.includes(`${icon.src}`)) throw new Error(`the build has no ${icon.src}`);
       }
-      const template = await readFile(join(root, 'src/sw/sw.js'), 'utf8');
-      await writeFile(join(outDir, WORKER_FILE), fillWorker(template, files, hash));
+      await writeWorker({ root, outDir, kill });
     },
   };
 }

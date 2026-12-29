@@ -50,8 +50,16 @@ The owner opens https://johngavin.github.io/puzzles/ once in Chrome on the Pixel
    - Report the result before telling the owner to install.
 7. **Docs:**
    - `README.md` gets "Install on your phone": in Chrome, More (⋮) → "Install and create shortcut" → Install. Older Chrome versions call it "Add to home screen".
-   - It also gets the "kill switch": one commit that ships a `sw.js` which unregisters itself.
+   - It also gets the "kill switch" steps (see Kill switch below).
    - `docs/phone_checklist.md` gets two lines: install, then an airplane-mode launch.
+
+## Kill switch
+One home: the variable `PWA_KILL_SWITCH` (`"1"` = on) in the top-level `env:` of `pages.yml`; the build plugin reads it.
+- **Worker:** `src/sw/kill_sw.js`. `install` calls `skipWaiting()` (the normal worker never does, so without it the kill worker would wait behind the old one that holds the page). `activate` deletes every `puzzles-*` cache, claims the pages, unregisters itself and navigates each window to its own URL, so it reloads with no worker.
+- **Build:** with the switch on, the plugin writes `kill_sw.js` as `dist/sw.js` (no placeholders, no file list) and defines `__PWA_KILL__`, so `src/main.js` registers nothing. A page that kept registering `./sw.js` would put the kill worker back and reload in a loop. The manifest stays.
+- **Check:** every run of `tools/offline_check.mjs` (check 6) installs the normal build in Chrome, serves a real kill-mode build from the same origin and port, and asserts: no registration, no `puzzles-*` cache, not controlled, at most 3 navigations after the switch and no more once settled, the page still draws online, and no registration after one more online reload. With the switch on in the environment (a real kill deploy) it skips checks 1 to 5, says so, and runs only check 6 (a normal build is made on the spot to install first).
+- **Falsified:** without the `unregister()` call, and with registration left on in a kill build, check 6 goes red (results in the PR).
+- **Limit:** a phone that never opens the app online keeps its old copy. After every phone has been opened online once, set the variable back to `"0"`.
 
 ## Owner tasks
 1. One "merge" for the PR. It is Class C: it changes the source of a live public site and `.github/workflows/`. The merge ask will carry `pr_merge_ask.sh` output.
@@ -59,6 +67,6 @@ The owner opens https://johngavin.github.io/puzzles/ once in Chrome on the Pixel
 
 ## Risks
 - The stored copy could be evicted under severe storage pressure. `persist()` (granted for installed apps) guards against this, and one online launch recovers it.
-- A broken worker could pin a bad version. Atomic install, `cache: 'reload'`, the update check and the documented kill switch cover this. This is the one failure that would need the owner (Judgement), which is why the update path is tested automatically.
+- A broken worker could pin a bad version. Atomic install, `cache: 'reload'`, the update check and the tested kill switch cover this. This is the one failure that would need the owner (Judgement), which is why the update path is tested automatically.
 - What the Pixel shows on install, and whether Chrome makes a full app package for it (a "WebAPK"), is UNVERIFIED until the owner installs it. The app's behaviour does not depend on which kind Chrome makes.
 - Progress is in Chrome's storage for the site, shared by the browser and the installed app. Clearing Chrome's site data clears it.

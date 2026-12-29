@@ -17,6 +17,14 @@
 //   5 update          a rebuild with one changed file installs in the
 //                     background, takes over after every page is closed, and
 //                     the old cache is gone
+//   6 kill switch     with the normal build installed, a build made with
+//                     PWA_KILL_SWITCH=1 (served from the same origin) removes
+//                     the registration and every puzzles-* cache, reloads the
+//                     page a bounded number of times (no loop), and the page
+//                     still draws online with no worker. It runs every time.
+// When PWA_KILL_SWITCH=1 is set (a real kill deploy: dist/ is the kill build)
+// checks 1 to 5 are skipped, and the output says so; only check 6 runs, with a
+// normal build made on the spot as the build that is installed first.
 // Exit: 0 all PASS; 1 some FAIL; 2 usage; 3 the run itself failed (no verdict).
 
 import http from 'node:http';
@@ -27,7 +35,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { decodePng } from './png.mjs';
-import { fillWorker, hashFiles } from './vite_pwa_plugin.mjs';
+import { KILL_ENV, fillWorker, hashFiles, killSwitchOn } from './vite_pwa_plugin.mjs';
 import { viewMetrics, gridToPoint } from '../src/core/view.js';
 import { boardOf as lampsBoardOf } from '../src/core/lamps/format.js';
 
@@ -107,6 +115,7 @@ let ws = null;
 let nextId = 0;
 const pending = new Map();
 const pageErrors = [];
+let mainFrameNavigations = 0; // every committed navigation of a top frame, on any page
 
 function killChrome() {
   if (chrome && chrome.exitCode === null) {
@@ -167,6 +176,7 @@ async function launch() {
   });
   ws.onmessage = ({ data }) => {
     const msg = JSON.parse(data);
+    if (msg.method === 'Page.frameNavigated' && !msg.params.frame.parentId) mainFrameNavigations++;
     if (msg.method === 'Runtime.exceptionThrown') {
       pageErrors.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
     }
@@ -457,8 +467,111 @@ async function update(page, current, next) {
   return pass(`update found ${how}; installed in the background while the old version ran (caches then ${JSON.stringify(during)}); after every page closed the new version runs and only puzzles-${next.hash} remains (old was puzzles-${current.hash})`);
 }
 
+// ---- the kill switch ---------------------------------------------------------
+const repo = fileURLToPath(new URL('..', import.meta.url));
+
+// A real build with the switch on or off, into a folder of its own.
+async function buildTo(kill) {
+  const dir = await mkdtemp(join(tmpdir(), kill ? 'offline-check-kill-' : 'offline-check-normal-'));
+  const vite = join(repo, 'node_modules/vite/bin/vite.js');
+  const env = { ...process.env, [KILL_ENV]: kill ? '1' : '0' };
+  await new Promise((done, reject) => {
+    const child = spawn(process.execPath, [vite, 'build', '--outDir', dir, '--emptyOutDir', '--logLevel', 'error'], { cwd: repo, env, stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '';
+    child.stderr.on('data', (d) => (err += d));
+    child.on('error', reject);
+    child.on('exit', (code) => (code === 0 ? done() : reject(new Error(`vite build (kill ${kill}) exited ${code}: ${err.trim().split('\n')[0]}`))));
+  });
+  return dir;
+}
+
+const BOUND = 3; // navigations allowed after the kill build is served: the reload, the worker's reload, one spare
+
+// State of the origin as seen from a page: registrations, a controller, caches.
+const originState = (page) =>
+  page.js(`(async () => ({
+    registrations: (await navigator.serviceWorker.getRegistrations()).length,
+    controlled: !!navigator.serviceWorker.controller,
+    caches: await caches.keys(),
+  }))()`, 4000); // short: a page that is being reloaded must not hold the check up
+
+async function killCheck(normalDir, killDir) {
+  await closeAllPages();
+  let page = await openPage();
+  // Start clean: the origin may hold a worker from an earlier check.
+  site.root = normalDir;
+  if (!site.server) await startServer();
+  if (!(await page.navigate())) return fail('the normal build did not load online');
+  await page.js(`(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    for (const k of await caches.keys()) await caches.delete(k); })()`);
+  await page.navigate(); // no worker now: a fresh page, which registers the normal worker
+  const first = await controlled(page);
+  if (first !== 'ok') return fail(`the normal build did not get a worker: ${first}`);
+  const before = await originState(page);
+  if (before.registrations !== 1 || !before.caches.some((k) => k.startsWith('puzzles-'))) {
+    return fail(`before the kill build the origin holds ${before.registrations} registration(s) and caches ${JSON.stringify(before.caches)}, expected 1 and a puzzles-* cache`);
+  }
+  // Serve the kill build and open the page the way a user does: a reload while online.
+  site.root = killDir;
+  const navBefore = mainFrameNavigations;
+  try {
+    return await observeKill(page, navBefore);
+  } catch (err) {
+    // A page that cannot be driven because it keeps navigating is the loop this check is for.
+    const n = mainFrameNavigations - navBefore;
+    const note = `the page could not be driven after the kill build was served (${err.message.split('\n')[0]}); ${n} navigation(s) since, bound ${BOUND}`;
+    return n > BOUND ? fail(`${note}: a reload loop`) : { ok: null, note };
+  }
+}
+
+async function observeKill(page, navBefore) {
+  await page.s('Page.reload', { ignoreCache: false });
+  let state = null;
+  let lastSeen = null;
+  const deadline = Date.now() + 25000; // the whole wait for the kill worker is bounded
+  while (Date.now() < deadline) {
+    await sleep(250);
+    state = await originState(page).catch(() => null);
+    if (state) lastSeen = state;
+    if (state && state.registrations === 0 && state.caches.length === 0 && !state.controlled) break;
+  }
+  await sleep(2500); // long enough for a loop to show
+  const settled = mainFrameNavigations - navBefore;
+  await sleep(2500);
+  const total = mainFrameNavigations - navBefore;
+  const problems = [];
+  for (let i = 0; i < 5; i++) {
+    state = await originState(page).catch((e) => ({ error: e.message }));
+    if (!state.error) break;
+    if (i === 1) {
+      // The page may be stuck; read the origin from a fresh page instead.
+      await closeAllPages();
+      page = await openPage();
+      await page.s('Page.navigate', { url: pageUrl() }).catch(() => {});
+    }
+    await sleep(1000);
+  }
+  if (state.error) return fail(`could not read the origin after the kill build (${state.error}); last state read: ${JSON.stringify(lastSeen)}; ${mainFrameNavigations - navBefore} navigation(s) since the kill build was served`);
+  if (state.registrations !== 0) problems.push(`${state.registrations} service worker registration(s) remain`);
+  if (state.controlled) problems.push('the page is still controlled by a worker');
+  const left = state.caches.filter((k) => k.startsWith('puzzles-'));
+  if (left.length) problems.push(`cache(s) remain: ${left.join(', ')}`);
+  if (total > BOUND) problems.push(`${total} navigations after the kill build was served (bound ${BOUND}): a reload loop`);
+  if (total !== settled) problems.push(`the page was still navigating after settling (${settled} then ${total})`);
+  if (!(await page.ready(5000))) problems.push('the page does not draw online after the kill');
+  // A page that registers again would show here, after one more online reload.
+  if (await page.reload()) {
+    await sleep(1500);
+    const again = await originState(page).catch(() => ({ registrations: -1, caches: [] }));
+    if (again.registrations !== 0) problems.push(`a later online reload put ${again.registrations} registration(s) back`);
+  } else problems.push('the page did not come back on a later online reload');
+  if (problems.length) return fail(problems.join('; '));
+  return pass(`kill build served over the installed worker: no registration, no puzzles-* cache, ${total} navigation(s) (bound ${BOUND}), page draws online with no worker, no registration after another reload`);
+}
+
 // ---- main --------------------------------------------------------------------
 async function main() {
+  const killMode = killSwitchOn();
   let expected;
   try {
     expected = await expectedPrecache(dist);
@@ -485,25 +598,36 @@ async function main() {
     }
   };
 
-  if (!(await page.navigate())) {
-    console.error('CANNOT-TELL: the app did not load online');
-    return 3;
+  if (killMode) {
+    console.log(`SKIP checks 1 to 5 (installability, precache, no network, offline, update): ${KILL_ENV}=1, so ${dist} is a kill-switch build; only the kill check runs`);
+  } else {
+    if (!(await page.navigate())) {
+      console.error('CANNOT-TELL: the app did not load online');
+      return 3;
+    }
+    await page.js('localStorage.clear()');
+    await run('installability', () => installability(page));
+    await run('precache', () => precacheCheck(page, expected));
+    await run('no network', () => noNetwork(page));
+    let move = null;
+    await run('setup move', async () => {
+      move = await makeLampsMove(page);
+      return pass(`a lamp at ${move.lamps[0]} is saved`);
+    });
+    await run('offline', () => (move ? offline(page, move) : fail('there was no move to look for')));
+    const next = await rebuild();
+    try {
+      await run('update', () => update(page, expected, next));
+    } finally {
+      await rm(next.dir, { recursive: true, force: true });
+    }
   }
-  await page.js('localStorage.clear()');
-  await run('installability', () => installability(page));
-  await run('precache', () => precacheCheck(page, expected));
-  await run('no network', () => noNetwork(page));
-  let move = null;
-  await run('setup move', async () => {
-    move = await makeLampsMove(page);
-    return pass(`a lamp at ${move.lamps[0]} is saved`);
-  });
-  await run('offline', () => (move ? offline(page, move) : fail('there was no move to look for')));
-  const next = await rebuild();
+  // The kill check always runs: the normal build is installed, then the kill build is served over it.
+  const other = await buildTo(!killMode);
   try {
-    await run('update', () => update(page, expected, next));
+    await run('kill switch', () => (killMode ? killCheck(other, dist) : killCheck(dist, other)));
   } finally {
-    await rm(next.dir, { recursive: true, force: true });
+    await rm(other, { recursive: true, force: true });
   }
   if (pageErrors.length) console.log(`note: ${pageErrors.length} page error(s), first: ${pageErrors[0]}`);
 

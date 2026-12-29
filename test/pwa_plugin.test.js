@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-import { fillWorker, hashFiles, listFiles, manifestFor, precache, readIdentity } from '../tools/vite_pwa_plugin.mjs';
+import { fillWorker, hashFiles, killSwitchOn, listFiles, manifestFor, precache, readIdentity, writeWorker } from '../tools/vite_pwa_plugin.mjs';
 
 async function fixture() {
   const dir = await mkdtemp(join(tmpdir(), 'pwa-'));
@@ -75,4 +76,33 @@ test('the manifest takes its name and colour from the identity', () => {
   assert.equal(m.theme_color, '#f4f1ea');
   assert.equal(m.orientation, undefined);
   assert.deepEqual(m.icons.map((i) => i.sizes), ['192x192', '512x512', '512x512']);
+});
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+test('the kill switch is on only for the exact value 1', () => {
+  assert.equal(killSwitchOn({ PWA_KILL_SWITCH: '1' }), true);
+  for (const v of [undefined, '', '0', 'true', 'yes', ' 1']) assert.equal(killSwitchOn({ PWA_KILL_SWITCH: v }), false, String(v));
+});
+
+test('kill mode writes the kill worker as dist/sw.js, with no placeholders and no file list', async () => {
+  const dir = await fixture();
+  const out = await writeWorker({ root: ROOT, outDir: dir, kill: true });
+  assert.equal(out.kill, true);
+  const written = await readFile(join(dir, 'sw.js'), 'utf8');
+  assert.equal(written, await readFile(join(ROOT, 'src/sw/kill_sw.js'), 'utf8'));
+  assert.match(written, /skipWaiting\(\)/);
+  assert.match(written, /unregister\(\)/);
+  assert.match(written, /caches\.delete/);
+  assert.doesNotMatch(written, /__HASH__|__FILES__|const FILES/);
+});
+
+test('normal mode fills the normal worker, which has no skipWaiting', async () => {
+  const dir = await fixture();
+  const out = await writeWorker({ root: ROOT, outDir: dir, kill: false });
+  assert.equal(out.kill, false);
+  const written = await readFile(join(dir, 'sw.js'), 'utf8');
+  assert.match(written, new RegExp(`const HASH = "${out.hash}";`));
+  assert.doesNotMatch(written, /skipWaiting\(\)/);
+  assert.doesNotMatch(written, /unregister\(\)/);
 });
