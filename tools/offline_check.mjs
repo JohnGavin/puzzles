@@ -27,7 +27,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { decodePng } from './png.mjs';
-import { fillWorker, precache } from './vite_pwa_plugin.mjs';
+import { fillWorker, hashFiles } from './vite_pwa_plugin.mjs';
 import { viewMetrics, gridToPoint } from '../src/core/view.js';
 import { boardOf as lampsBoardOf } from '../src/core/lamps/format.js';
 
@@ -247,6 +247,22 @@ async function closeAllPages() {
   for (let i = 0; i < 20 && (await pages()).length; i++) await sleep(100);
 }
 
+// What the worker must store: every file in dist/ except sw.js. Listed here on its
+// own, not with the build plugin's function, so that a fault in that function shows.
+async function walk(dir, rel = '') {
+  const out = [];
+  for (const e of await readdir(join(dir, rel), { withFileTypes: true })) {
+    const path = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...(await walk(dir, path)));
+    else if (path !== 'sw.js') out.push(path);
+  }
+  return out.sort();
+}
+async function expectedPrecache(dir) {
+  const files = await walk(dir);
+  return { files, hash: await hashFiles(dir, files) };
+}
+
 // ---- the checks --------------------------------------------------------------
 const pass = (note) => ({ ok: true, note });
 const fail = (note) => ({ ok: false, note });
@@ -357,8 +373,16 @@ async function drawnPixels(page) {
 }
 
 async function offline(page, move) {
+  // The server sends max-age=600, so the browser's HTTP cache could answer for a
+  // file the worker did not store. Empty it and keep it off, so that only the
+  // worker's own cache can answer.
+  await page.s('Network.enable');
+  await page.s('Network.clearBrowserCache');
+  await page.s('Network.setCacheDisabled', { cacheDisabled: true });
   await stopServer();
-  if (!(await page.reload())) return fail('with the server stopped, the page did not come back after a reload');
+  const back = await page.reload();
+  await page.s('Network.setCacheDisabled', { cacheDisabled: false });
+  if (!back) return fail('with the server stopped (HTTP cache emptied), the page did not come back after a reload');
   const problems = [];
   const game = await page.js("document.querySelector('#game').value");
   if (game !== 'lamps') problems.push(`reload changed the game to ${game}`);
@@ -384,7 +408,7 @@ async function rebuild() {
   if (!js) throw new Error('dist/assets has no .js file');
   const file = join(dir, 'assets', js);
   await writeFile(file, `${await readFile(file, 'utf8')}\n;window.__rebuilt = 1;\n`);
-  const next = await precache(dir);
+  const next = await expectedPrecache(dir);
   const template = await readFile(new URL('../src/sw/sw.js', import.meta.url), 'utf8');
   await writeFile(join(dir, 'sw.js'), fillWorker(template, next.files, next.hash));
   return { dir, ...next };
@@ -437,7 +461,7 @@ async function update(page, current, next) {
 async function main() {
   let expected;
   try {
-    expected = await precache(dist);
+    expected = await expectedPrecache(dist);
     await readFile(join(dist, 'sw.js'));
   } catch (err) {
     console.error(`CANNOT-TELL: ${dist} is not a built app (${err.message}); run npm run build first`);
