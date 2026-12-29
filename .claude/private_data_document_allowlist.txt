@@ -1,0 +1,3 @@
+public/icons/icon-192.png | app icon drawn by tools/make_icons.mjs (our own design, no personal data); test/icons.test.js redraws it and compares pixels
+public/icons/icon-512.png | app icon drawn by tools/make_icons.mjs (our own design, no personal data); test/icons.test.js redraws it and compares pixels
+public/icons/icon-maskable-512.png | app icon drawn by tools/make_icons.mjs (our own design, no personal data); test/icons.test.js redraws it and compares pixels
