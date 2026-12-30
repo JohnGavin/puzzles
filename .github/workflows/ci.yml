@@ -28,3 +28,9 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm test
       - run: npm run build
+      # Installable and offline: serves dist/ below /puzzles/ and drives the runner's Chrome.
+      - name: Offline check
+        run: node tools/offline_check.mjs
+        timeout-minutes: 3
+        env:
+          CHROME: google-chrome

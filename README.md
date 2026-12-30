@@ -6,6 +6,20 @@ The design is in [issue #1](../../issues/1). Status: milestone M4. Bridges and P
 
 **Play:** the site is live on GitHub Pages. `.github/workflows/pages.yml` publishes `dist/` on every push to `main`, and each run of it shows the address.
 
+## Install on your phone
+
+The site is an installable web app that works offline. On Android, open https://johngavin.github.io/puzzles/ once in Chrome, then More (⋮) → "Install and create shortcut" → Install (older Chrome versions call it "Add to home screen"). A "Puzzles" icon appears in the app drawer; after that it plays in airplane mode. Progress is kept in Chrome's storage for the site, shared by the browser and the installed app, so clearing Chrome's site data clears it.
+
+How it works: `tools/vite_pwa_plugin.mjs` writes `manifest.webmanifest` and `sw.js` at build time (the app name has one home, `<meta name="application-name">` in `index.html`; the icons are drawn by `tools/make_icons.mjs`). The worker (`src/sw/sw.js`, our own, no library) stores every built file under `puzzles-<hash>`. A new version installs in the background on an online launch and takes over only after the app has been fully closed, so a game is never swapped mid-play. `node tools/offline_check.mjs` (after `npm run build`; run in CI and before deploy) checks installability, the stored files, a reload with no request for the page, play with the server stopped, and the update, and the kill switch.
+
+**Kill switch:** if a bad worker ever pins a bad version, remove the offline copy from every phone like this. The switch has one home, the variable `PWA_KILL_SWITCH` at the top of `.github/workflows/pages.yml`.
+
+1. Change `PWA_KILL_SWITCH: "0"` to `"1"` in that file, and merge the change to `main`. The deploy builds with the switch on: `dist/sw.js` is `src/sw/kill_sw.js` (it skips waiting, deletes every `puzzles-*` cache, unregisters itself and reloads the open windows), and the page no longer registers a worker, so nothing puts it back. The offline check in that run proves exactly this and skips its caching checks, saying so.
+2. A phone gets the clean version the next time the app is opened while online: the old worker fetches the new `sw.js`, the kill worker takes over at once, and the app reloads once with no worker and no cache. Progress is kept (it is in the site's storage, which is not touched).
+3. When every phone has been opened online once, set the variable back to `"0"` and merge, to get the offline app again. A phone that never opens the app online keeps its old copy.
+
+To try it locally: `PWA_KILL_SWITCH=1 npm run build`, then `PWA_KILL_SWITCH=1 node tools/offline_check.mjs`. Every normal run of `node tools/offline_check.mjs` (CI included) also proves this path (check 6). The design is in [`docs/pwa_plan.md`](docs/pwa_plan.md).
+
 ## Run
 
 Needs Node 24 (see `.nvmrc`), or use the pinned shell: `nix-shell shell.nix`.

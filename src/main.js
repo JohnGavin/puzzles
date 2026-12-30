@@ -285,3 +285,20 @@ if (board) {
 
   load();
 }
+
+// ---- offline: register the service worker (built bundle only) ----------------
+// The path is relative, so it works under a sub-path such as /puzzles/. Errors
+// go to the console only. Storage is asked to persist only in the installed app.
+// __PWA_KILL__ is true in a kill-switch build (tools/vite_pwa_plugin.mjs): the
+// page then registers nothing, so the kill worker cannot be put back.
+if (import.meta.env.PROD && !__PWA_KILL__ && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('./sw.js', { scope: './' })
+      .then(() => {
+        if (window.matchMedia('(display-mode: standalone)').matches) return navigator.storage?.persist?.();
+        return undefined;
+      })
+      .catch((err) => console.error('service worker:', err));
+  });
+}
