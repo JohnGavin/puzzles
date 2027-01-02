@@ -164,9 +164,27 @@ export function parseResults(text) {
 
 export const serialiseResults = (results) => JSON.stringify(results);
 
+// Another tab may have saved records since this page loaded: the union of both
+// lists, without duplicates (same board, solve time and duration), oldest first.
+export function mergeResults(a, b) {
+  const seen = new Set();
+  const out = [];
+  for (const r of [...a, ...b]) {
+    const key = `${attemptKey(r)}|${r.solvedAt}|${r.ms}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(r);
+  }
+  return out.sort((x, y) => x.solvedAt - y.solvedAt);
+}
+
+// The stored map with only this board's entry replaced by ours.
+export const mergeCurrent = (stored, key, entry) => ({ ...stored, [key]: entry });
+
 // ---- what the player sees ----------------------------------------------------
 export function formatTime(ms) {
-  if (ms < 60000) return `${(ms / 1000).toFixed(1)} s`;
+  // Choose the form after rounding, so 59950 ms reads 1:00, never "60.0 s".
+  if (ms < 59950) return `${(ms / 1000).toFixed(1)} s`;
   const total = Math.round(ms / 1000);
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);

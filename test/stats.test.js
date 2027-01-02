@@ -17,6 +17,8 @@ import {
   summarise,
   solveText,
   formatTime,
+  mergeResults,
+  mergeCurrent,
   resultsSection,
 } from '../src/core/stats.js';
 import { createGames, GAME_IDS } from '../src/ui/games.js';
@@ -173,6 +175,31 @@ test('formatTime: tenths under a minute, then m:ss, then h:mm:ss', () => {
   assert.equal(formatTime(4200), '4.2 s');
   assert.equal(formatTime(83_000), '1:23');
   assert.equal(formatTime(3_725_000), '1:02:05');
+});
+
+test('formatTime: the form is chosen after rounding, so no "60.0 s"', () => {
+  assert.equal(formatTime(59_949), '59.9 s');
+  assert.equal(formatTime(59_950), '1:00');
+  assert.equal(formatTime(60_000), '1:00');
+});
+
+test('two tabs: results are merged without losing or repeating a record', () => {
+  const a = rec('b1', 1000, 5, 100);
+  const b = rec('b2', 2000, 6, 200);
+  const c = rec('b3', 3000, 7, 300);
+  // Tab 1 knows a and c; the store (tab 2) holds a and b.
+  const merged = mergeResults([a, c], [a, b]);
+  assert.deepEqual(merged, [a, b, c]);
+  assert.deepEqual(mergeResults(merged, merged), merged);
+  assert.deepEqual(mergeResults([], []), []);
+});
+
+test('two tabs: a stale current map keeps the other entries and replaces only ours', () => {
+  const stored = { k1: CLOSED, k2: { status: 'open', n: 1 } };
+  const out = mergeCurrent(stored, 'k2', CLOSED);
+  assert.deepEqual(out, { k1: CLOSED, k2: CLOSED });
+  assert.deepEqual(mergeCurrent(stored, 'k3', CLOSED).k1, CLOSED);
+  assert.deepEqual(stored.k2, { status: 'open', n: 1 });
 });
 
 test('solveText says whether a solve is a best', () => {

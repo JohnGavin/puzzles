@@ -25,6 +25,8 @@ import {
   parseResults,
   serialiseCurrent,
   serialiseResults,
+  mergeResults,
+  mergeCurrent,
 } from './core/stats.js';
 
 const FLASH_MS = 700;
@@ -114,7 +116,12 @@ const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function track(event) {
   if (!attempt) return;
   attempt = reduce(attempt, event, Date.now());
-  attempts = { ...attempts, [openKey]: attempt };
+  saveCurrent(attempt);
+}
+
+// Re-read the stored map so another tab's entries survive; replace only ours.
+function saveCurrent(entry) {
+  attempts = mergeCurrent({ ...attempts, ...parseCurrent(storageGet(STATS_CURRENT_KEY)) }, openKey, entry);
   storageSet(STATS_CURRENT_KEY, serialiseCurrent(attempts));
 }
 
@@ -128,17 +135,16 @@ function beginAttempt(where, state, fresh) {
   attempts = entered.attempts;
   attempt = entered.attempt;
   openKey = attemptKey(id);
-  storageSet(STATS_CURRENT_KEY, serialiseCurrent(attempts));
+  saveCurrent(attempt);
 }
 
 function finishAttempt() {
   track({ type: 'solved' });
   const rec = record(attempt);
   solveNote = solveText(rec, results);
-  results = [...results, rec];
+  results = mergeResults([...results, rec], parseResults(storageGet(STATS_RESULTS_KEY)));
   storageSet(STATS_RESULTS_KEY, serialiseResults(results));
-  attempts = { ...attempts, [openKey]: CLOSED };
-  storageSet(STATS_CURRENT_KEY, serialiseCurrent(attempts));
+  saveCurrent(CLOSED);
   attempt = null;
 }
 
