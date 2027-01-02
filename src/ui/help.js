@@ -8,11 +8,11 @@ import { initialHelp, openHelp, closeHelp, switchGame, focusTarget, helpView } f
 
 const OPEN_CLASS = 'help-open'; // on <html>: stops the page scrolling behind the popup
 
-function fill(els, game) {
+function fill(els, game, extra) {
   const view = helpView(game);
   els.title.textContent = view.title;
   els.body.replaceChildren(
-    ...view.sections.flatMap((s) => {
+    ...[...view.sections, ...extra()].flatMap((s) => {
       const heading = document.createElement('h3');
       heading.textContent = s.heading;
       const content = document.createElement(s.items ? 'ul' : 'p');
@@ -31,7 +31,9 @@ function fill(els, game) {
 }
 
 // els: {opener, dialog, title, body, close}. getGame() -> the current game id.
-export function createHelp(els, getGame) {
+// getExtra() -> more sections ({heading, items} or {heading, text}) after the
+// help text, read each time the popup is filled (the player's results).
+export function createHelp(els, getGame, getExtra = () => []) {
   const { opener, dialog } = els;
   if (typeof dialog.showModal !== 'function') {
     opener.hidden = true; // no <dialog> support: no button rather than a dead one
@@ -42,7 +44,7 @@ export function createHelp(els, getGame) {
     const focus = focusTarget(state, next);
     state = next;
     if (focus === 'dialog') {
-      fill(els, state.game);
+      fill(els, state.game, getExtra);
       document.documentElement.classList.add(OPEN_CLASS);
       dialog.showModal();
       els.close.focus();
@@ -50,7 +52,7 @@ export function createHelp(els, getGame) {
       document.documentElement.classList.remove(OPEN_CLASS);
       opener.focus();
     } else if (state.open) {
-      fill(els, state.game);
+      fill(els, state.game, getExtra);
     }
   };
 

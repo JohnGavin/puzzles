@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### My results: time and moves per solved board (stage 1 of `docs/stats_plan.md`, refs #21)
+
+- Each solve is recorded on the device: time (visible time only, a gap over 5 minutes counts as 5), moves (one per Undo step; a whole drag is one) and button presses (Undo, Redo, Clear, Check). The status line shows time and moves and whether it is a best for that board; the Help popup ends with a "My results" list for the size and level on screen (first solve, best, number of solves per board). The top bar is unchanged.
+- An attempt starts only from a board shown fresh (new, or after Reset). A board first seen with moves on it or already solved, and Clear then Undo on a solved board, make no record.
+- `src/core/stats.js` (pure reducer, the clock passed in); `boardId(puzzle)` added to the games interface (pool signature, hashed when long); two new storage keys `puzzles.stats.v1.current` and `puzzles.stats.v1.results`. The five save formats are untouched.
+- `test/stats.test.js`; `tools/phone_check.mjs` item 21 (solves a board by touch and finds the record with the expected move count); a NOT YET RUN row in `docs/phone_checklist.md`.
+- Stages 2 (move results between devices by hand) and 3 (compare with other players) are documentation only.
+
 ### README: install steps
 
 - The Play line links the live site; "Install on your phone" is a three-step list, with how updates arrive.

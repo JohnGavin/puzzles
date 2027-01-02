@@ -13,8 +13,26 @@ import { createHistory, push, undo, redo, canUndo, canRedo } from './core/histor
 import { MARGIN } from './core/view.js';
 import { createGames, readGame, GAME_KEY } from './ui/games.js';
 import { createHelp } from './ui/help.js';
+import {
+  CLOSED,
+  attemptKey,
+  reduce,
+  record,
+  enter,
+  solveText,
+  resultsSection,
+  parseCurrent,
+  parseResults,
+  serialiseCurrent,
+  serialiseResults,
+  mergeResults,
+  mergeCurrent,
+} from './core/stats.js';
 
 const FLASH_MS = 700;
+// Time and moves per solved board (docs/stats_plan.md). The five save formats are untouched.
+const STATS_CURRENT_KEY = 'puzzles.stats.v1.current';
+const STATS_RESULTS_KEY = 'puzzles.stats.v1.results';
 
 const els = Object.fromEntries(
   ['title', 'board', 'game', 'size', 'level', 'grid', 'grid-label', 'circles', 'circles-label', 'undo', 'redo', 'clear', 'reset', 'check', 'status', 'message'].map(
@@ -59,6 +77,13 @@ let flash = null;
 let flashTimer = 0;
 let board = null;
 let input = null;
+// Stats: every attempt (open or closed) by board, every record, and the attempt
+// for the board on screen (null when it makes no record).
+let attempts = parseCurrent(storageGet(STATS_CURRENT_KEY));
+let results = parseResults(storageGet(STATS_RESULTS_KEY));
+let attempt = null;
+let openKey = null;
+let solveNote = null;
 
 const level = () => ({ size: settings.size, difficulty: settings.difficulty });
 
@@ -85,11 +110,52 @@ function render() {
   return result;
 }
 
+// ---- time and moves ---------------------------------------------------------
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+function track(event) {
+  if (!attempt) return;
+  attempt = reduce(attempt, event, Date.now());
+  saveCurrent(attempt);
+}
+
+// Re-read the stored map so another tab's entries survive; replace only ours.
+function saveCurrent(entry) {
+  attempts = mergeCurrent({ ...attempts, ...parseCurrent(storageGet(STATS_CURRENT_KEY)) }, openKey, entry);
+  storageSet(STATS_CURRENT_KEY, serialiseCurrent(attempts));
+}
+
+// The board `where` ({size, difficulty}) is on screen with `state`: keep or start its attempt.
+function beginAttempt(where, state, fresh) {
+  attempt = null;
+  solveNote = null;
+  const id = { game: game.id, size: where.size, level: where.difficulty, board: game.boardId(puzzle) };
+  const untouched = sameJson(state, game.empty) && game.check(puzzle, state).status !== 'solved';
+  const entered = enter(attempts, id, { fresh, untouched }, Date.now(), !document.hidden);
+  attempts = entered.attempts;
+  attempt = entered.attempt;
+  openKey = attemptKey(id);
+  saveCurrent(attempt);
+}
+
+function finishAttempt() {
+  track({ type: 'solved' });
+  const rec = record(attempt);
+  solveNote = solveText(rec, results);
+  results = mergeResults([...results, rec], parseResults(storageGet(STATS_RESULTS_KEY)));
+  storageSet(STATS_RESULTS_KEY, serialiseResults(results));
+  saveCurrent(CLOSED);
+  attempt = null;
+}
+
 function announce(extra) {
   const result = render();
   if (!puzzle) return;
+  if (result.status !== 'solved') solveNote = null;
+  else if (attempt) finishAttempt();
   const state = result.status === 'solved' ? 'solved' : result.status === 'invalid' ? 'invalid' : 'info';
-  setStatus(extra ?? game.statusText(result, { checked }), state);
+  const text = extra ?? game.statusText(result, { checked });
+  setStatus(solveNote ? `${text} ${solveNote} My results are in Help.` : text, state);
 }
 
 function flashFor(pairs) {
@@ -121,7 +187,9 @@ function onEffect(effect) {
   const r = game.apply(effect, puzzle, history.present);
   preview = r.preview;
   if (r.next !== undefined) {
-    commit(push(history, r.next));
+    const next = push(history, r.next);
+    if (next !== history) track({ type: 'move' });
+    commit(next);
     announce(r.message);
   } else if (r.message) {
     flashFor(r.flash);
@@ -131,15 +199,18 @@ function onEffect(effect) {
   }
 }
 
-function show(entry) {
+function show(entry, where, fresh) {
   puzzle = entry.puzzle;
   history = createHistory(entry.state);
   dropTransient();
+  attempt = null;
+  solveNote = null;
   if (!puzzle) {
     render();
     setStatus(entry.note, 'invalid');
     return;
   }
+  beginAttempt(where, entry.state, fresh);
   els.board.setAttribute('aria-label', game.describe(puzzle));
   announce(entry.note ?? undefined);
 }
@@ -147,10 +218,13 @@ function show(entry) {
 // Shows this level's puzzle, taking the next one from the pool if `reset`.
 function load({ reset = false } = {}) {
   const wanted = level();
+  track({ type: 'leave' }); // the clock of the board being left stops
   game.writeSettings(settings);
   storageSet(GAME_KEY, game.id);
   sizeBoard();
-  show(reset ? game.fresh(wanted) : game.open(wanted));
+  // A board taken from the pool just now starts an attempt; one resumed may not.
+  const resumed = reset ? null : game.resume(wanted);
+  show(resumed ?? (reset ? game.fresh(wanted) : game.open(wanted)), wanted, !resumed);
 }
 
 // ---- board size -------------------------------------------------------------
@@ -217,6 +291,7 @@ const help = createHelp(
     close: document.getElementById('help-close'),
   },
   () => game.id,
+  () => [resultsSection(results, { game: game.id, size: settings.size, level: settings.difficulty })],
 );
 
 try {
@@ -263,6 +338,7 @@ if (board) {
     });
   }
   const step = (change, message) => {
+    track({ type: 'button' });
     dropTransient();
     commit(change(history));
     announce(message);
@@ -279,9 +355,14 @@ if (board) {
   });
   els.reset.addEventListener('click', () => load({ reset: true }));
   els.check.addEventListener('click', () => {
+    track({ type: 'button' });
     checked = true;
     announce();
   });
+
+  // Only time with the page in view counts.
+  document.addEventListener('visibilitychange', () => track({ type: document.hidden ? 'hide' : 'visible' }));
+  window.addEventListener('pagehide', () => track({ type: 'hide' }));
 
   load();
 }

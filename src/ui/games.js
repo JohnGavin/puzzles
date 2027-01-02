@@ -16,11 +16,17 @@ import { fenceStroke, initialFenceStroke } from '../input/fences_logic.js';
 import { createFencesSession } from './fences_session.js';
 import { buildFencesView, fencesStatusText } from './fences_viewmodel.js';
 import { check as checkBridges } from '../core/bridges/rules.js';
-import { POOL_SIZES as BRIDGES_SIZES, POOL_LEVELS as BRIDGES_LEVELS, nearestLevel as nearestBridges } from '../core/bridges/pool.js';
+import {
+  POOL_SIZES as BRIDGES_SIZES,
+  POOL_LEVELS as BRIDGES_LEVELS,
+  nearestLevel as nearestBridges,
+  signature as bridgesSignature,
+} from '../core/bridges/pool.js';
 import * as bridgesSave from '../core/save.js';
 import { check as checkPearls } from '../core/pearls/rules.js';
 import * as pearlsSave from '../core/pearls/save.js';
-import { POOL_SIZES, POOL_LEVELS, nearestLevel } from '../core/pearls/pool.js';
+import { POOL_SIZES, POOL_LEVELS, nearestLevel, signature as pearlsSignature } from '../core/pearls/pool.js';
+import { compactId } from '../core/stats.js';
 import { check as checkShapes } from '../core/shapes/rules.js';
 import * as shapesSave from '../core/shapes/save.js';
 import * as shapesPools from '../core/shapes/pool.js';
@@ -39,6 +45,8 @@ export const GAME_KEY = 'games.v1.current';
 export const GAME_IDS = Object.freeze(['bridges', 'pearls', 'shapes', 'fences', 'lamps']);
 export const readGame = (text) => (GAME_IDS.includes(text) ? text : 'bridges');
 
+// boardId(puzzle) -> a short text that names the board across sessions (the
+//   pool signature, hashed when long); see src/core/stats.js
 // apply(effect, puzzle, state) -> {next?, preview, flash?, message?}
 //   next     the new state to commit (one undo step)
 //   preview  what to show while a drag is in progress (null: nothing)
@@ -62,6 +70,7 @@ function bridgesGame({ get, set, bridgesPool }) {
     open: session.open,
     fresh: session.fresh,
     save: session.save,
+    boardId: (p) => compactId(bridgesSignature(p)),
     blank: ({ size }) => ({ width: size, height: size, islands: [] }),
     check: (puzzle, state) => checkBridges(puzzle, state),
     view: (puzzle, state, result, extras) => buildView(puzzle, state, result, extras),
@@ -103,6 +112,7 @@ function pearlsGame({ get, set, pool }) {
     open: session.open,
     fresh: session.fresh,
     save: session.save,
+    boardId: (p) => compactId(pearlsSignature(p)),
     blank: ({ size }) => ({ topology: { kind: 'square', w: size, h: size }, pearls: [] }),
     check: (puzzle, state) => checkPearls(puzzle, state.lines.map(pearlsSave.segmentOf)),
     view: (puzzle, state, result, extras) => buildPearlsView(puzzle, extras.preview ?? state, result, extras),
@@ -139,6 +149,7 @@ function shapesGame({ get, set, shapesPool }) {
     open: session.open,
     fresh: session.fresh,
     save: session.save,
+    boardId: (p) => compactId(shapesPools.signature(p)),
     blank: ({ size }) => ({ size, pieces: [] }),
     check: (puzzle, state) => checkShapes(puzzle, state),
     view: (puzzle, state, result, extras) => buildShapesView(puzzle, state, result, extras),
@@ -178,6 +189,7 @@ function fencesGame({ get, set, fencesPool }) {
     open: session.open,
     fresh: session.fresh,
     save: session.save,
+    boardId: (p) => compactId(fencesPools.signature(p)),
     blank: ({ size }) => ({ width: size, height: size, clues: [] }),
     check: (puzzle, state) => checkFences(puzzle, state.lines.map(fenceSegment)),
     view: (puzzle, state, result, extras) => buildFencesView(puzzle, extras.preview ?? state, result, extras),
@@ -212,6 +224,7 @@ function lampsGame({ get, set, lampsPool }) {
     open: session.open,
     fresh: session.fresh,
     save: session.save,
+    boardId: (p) => compactId(lampsPools.signature(p)),
     blank: ({ size }) => ({ width: size, height: size, walls: [] }),
     check: (puzzle, state) => checkLamps(puzzle, state.lamps),
     view: (puzzle, state, result) => buildLampsView(puzzle, state, result),
