@@ -4,11 +4,17 @@ A phone-first web prototype of five grid logic games, drawn with Three.js: **Pea
 
 The design is in [issue #1](../../issues/1). Status: milestone M4. Bridges and Pearls are playable at 5x5, 7x7, 9x9 and 11x11, Shapes at 5x5 to 8x8, Fences at 5x5, 7x7 and 9x9, and Lamps at 5x5, 7x7 and 10x10, chosen with the Game list. Bridges boards (easy, medium, hard) and Pearls boards (easy, medium, hard, expert) come from committed pools, five per size and level; nothing is generated on the device. Real-device acceptance is pending: see `docs/m2_device_checklist.md` and `docs/m4_device_checklist.md`.
 
-**Play:** the site is live on GitHub Pages. `.github/workflows/pages.yml` publishes `dist/` on every push to `main`, and each run of it shows the address.
+**Play:** [johngavin.github.io/puzzles](https://johngavin.github.io/puzzles/), live on GitHub Pages. `.github/workflows/pages.yml` publishes `dist/` on every push to `main`.
 
 ## Install on your phone
 
-The site is an installable web app that works offline. On Android, open https://johngavin.github.io/puzzles/ once in Chrome, then More (⋮) → "Install and create shortcut" → Install (older Chrome versions call it "Add to home screen"). A "Puzzles" icon appears in the app drawer; after that it plays in airplane mode. Progress is kept in Chrome's storage for the site, shared by the browser and the installed app, so clearing Chrome's site data clears it.
+The site is an installable web app that works offline. On Android, in Chrome:
+
+1. Open [johngavin.github.io/puzzles](https://johngavin.github.io/puzzles/) once, while online.
+2. Tap More (⋮) → "Install and create shortcut" (older Chrome versions call it "Add to home screen") → Install.
+3. Launch "Puzzles" from the app drawer. It opens full screen and plays in airplane mode.
+
+New versions arrive by themselves: open the app while online, close it fully, and the next launch runs the new version. Progress is kept in Chrome's storage for the site, shared by the browser and the installed app, so clearing Chrome's site data clears it. Installed this way on a Pixel 8a; iPhone has not been tried.
 
 How it works: `tools/vite_pwa_plugin.mjs` writes `manifest.webmanifest` and `sw.js` at build time (the app name has one home, `<meta name="application-name">` in `index.html`; the icons are drawn by `tools/make_icons.mjs`). The worker (`src/sw/sw.js`, our own, no library) stores every built file under `puzzles-<hash>`. A new version installs in the background on an online launch and takes over only after the app has been fully closed, so a game is never swapped mid-play. `node tools/offline_check.mjs` (after `npm run build`; run in CI and before deploy) checks installability, the stored files, a reload with no request for the page, play with the server stopped, and the update, and the kill switch.
 

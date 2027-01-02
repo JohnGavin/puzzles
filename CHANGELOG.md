@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### README: install steps
+
+- The Play line links the live site; "Install on your phone" is a three-step list, with how updates arrive.
+- `docs/phone_checklist.md` item 19 (install) is PASS on Android: the owner installed the app on a Pixel 8a on 2027-01-02.
+
 ### Installable, offline web app
 
 - The site can be installed from Chrome's menu on a phone and played in airplane mode. No account, no fee.
