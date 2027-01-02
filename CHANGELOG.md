@@ -10,6 +10,11 @@
 - `test/stats.test.js`; `tools/phone_check.mjs` item 21 (solves a board by touch and finds the record with the expected move count); a NOT YET RUN row in `docs/phone_checklist.md`.
 - Stages 2 (move results between devices by hand) and 3 (compare with other players) are documentation only.
 
+### README: install steps
+
+- The Play line links the live site; "Install on your phone" is a three-step list, with how updates arrive.
+- `docs/phone_checklist.md` item 19 (install) is PASS on Android: the owner installed the app on a Pixel 8a on 2027-01-02.
+
 ### Installable, offline web app
 
 - The site can be installed from Chrome's menu on a phone and played in airplane mode. No account, no fee.
