@@ -68,13 +68,22 @@ Every puzzle comes from our own seeded generator and is kept only when the solve
 
 The **?** button (last in the row of buttons) opens a short how-to-play popup for the game you are on; it never opens by itself. The text, one entry per game, is in `src/ui/help_text.js`.
 
+## My results
+
+Each time you solve a board, the game keeps how long it took and how many moves it needed, on your device only (two keys in the browser's storage, `puzzles.stats.v1.current` and `puzzles.stats.v1.results`; nothing is sent anywhere). The status line says the time and moves and whether it is a best for that board; the **?** popup ends with "My results at this size and level": for each board, your first solve, your best time and how many times you solved it.
+
+- A record starts only from a board shown fresh (new, or after Reset). A board first seen with moves on it, or already solved, makes no record, and neither does Clear then Undo on a solved board.
+- The clock runs only while the page is visible, from showing the board to the first Solved; a gap of more than 5 minutes between actions counts as 5 minutes. Leaving a level part-way pauses it; coming back resumes it.
+- A move is one Undo step (a whole drag is one). Undo, Redo, Clear and Check are counted apart, as button presses.
+- Clearing the browser's site data deletes the results. The design, and the later stages (copy results between devices, compare with other players; not built), are in [`docs/stats_plan.md`](docs/stats_plan.md). The logic is `src/core/stats.js` (pure, the clock passed in).
+
 ## Controls (Pearls)
 
 Drag from cell to cell to draw the loop; drag back over a line to erase it. Tap near the edge between two cells to mark "no line here" with an x; tap again to remove it (a tap on a line removes the line). A second finger abandons the drag. One drag is one Undo step.
 
 ## Shapes
 
-Pieces made of squares fill an n by n board exactly, n being 5, 6, 7 or 8. Every piece is used, none overlaps, and pieces are shown the way they must go in: they are never turned or flipped. No score and no timer. Any full fill wins.
+Pieces made of squares fill an n by n board exactly, n being 5, 6, 7 or 8. Every piece is used, none overlaps, and pieces are shown the way they must go in: they are never turned or flipped. No score and no countdown. Any full fill wins.
 
 **Controls:** drag a piece from the tray; it floats above the finger, with a faint preview where it will land. Dropped where it does not fit, it goes back to the tray. A placed piece can be dragged to move it, or tapped or dragged off the board to return it. A second finger is ignored. One drop is one Undo step.
 
@@ -113,7 +122,7 @@ Place lamps in white cells so that every white cell is lit. A lamp lights its ro
 
 ## Layout
 
-- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `topology.js`, `format_common.js`, `format.js`, `view.js`, `history.js`, `save.js`, `rng.js`, `bridges/rules.js`, `bridges/solver.js`, `bridges/difficulty.js`, `bridges/generator.js`, `bridges/pool.js`, `pearls/format.js`, `pearls/rules.js`, `pearls/solver.js`, `pearls/difficulty.js`, `pearls/save.js`, `pearls/pool.js`, in `fences/`: `format.js`, `rules.js`, `solver.js`, `difficulty.js`, `save.js`, `pool.js`, the same six in `lamps/`, and in `shapes/`: `format.js`, `limits.js`, `rules.js`, `solver.js`, `difficulty.js`, `save.js`, `pool.js`).
+- `src/core/`: pure ES modules, no DOM, no Three.js (`grid.js`, `topology.js`, `format_common.js`, `format.js`, `view.js`, `history.js`, `save.js`, `stats.js`, `rng.js`, `bridges/rules.js`, `bridges/solver.js`, `bridges/difficulty.js`, `bridges/generator.js`, `bridges/pool.js`, `pearls/format.js`, `pearls/rules.js`, `pearls/solver.js`, `pearls/difficulty.js`, `pearls/save.js`, `pearls/pool.js`, in `fences/`: `format.js`, `rules.js`, `solver.js`, `difficulty.js`, `save.js`, `pool.js`, the same six in `lamps/`, and in `shapes/`: `format.js`, `limits.js`, `rules.js`, `solver.js`, `difficulty.js`, `save.js`, `pool.js`).
 - `src/input/`: `logic.js`, `pearls_logic.js`, `shapes_logic.js`, `fences_logic.js` and `lamps_logic.js` (pure: stroke machines) and `wire.js` (browser-only Pointer Events).
 - `src/ui/`: `games.js` (pure: what differs between the games), `shapes_layout.js` (board and tray positions), `viewmodel.js` and `pearls_viewmodel.js` (state to what the renderer draws, status text), `pool_session.js`, `bridges_session.js`, `pearls_session.js`, `fences_session.js`, `lamps_session.js` and `shapes_session.js` (which board each level is on); `shapes_viewmodel.js`, `fences_viewmodel.js` and `lamps_viewmodel.js`; the page itself is `index.html` and `src/main.js`.
 - `data/`: the Bridges, Pearls, Shapes, Fences and Lamps pools.

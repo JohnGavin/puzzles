@@ -28,6 +28,7 @@ Each check applies to every game unless the Games column says otherwise (B = Bri
 | 18 | Shapes only: the piece floats clear of the finger, a faint preview shows where it lands, a misfit goes back to the tray, touching pieces can be told apart without colour | S | NOT YET RUN | NOT YET RUN | PASS |
 | 19 | Install: on Android Chrome, More (⋮) → "Install and create shortcut" → Install; a "Puzzles" icon appears in the app drawer and opens full screen | - | n/a | NOT YET RUN | CANNOT-TELL: `tools/offline_check.mjs` sees no installability errors; the menu and the icon need a phone |
 | 20 | Airplane mode: launch "Puzzles" from the app drawer with the network off; all five games open and your saved progress is still there | all | n/a | NOT YET RUN | PASS in `tools/offline_check.mjs` (server stopped, not airplane mode) |
+| 21 | My results: solve a board; the status line gives the time and moves and says it is the first solve; the "?" popup ends with "My results at this size and level" showing that board; after Reset and a second solve the count goes to 2. Rotate and switch apps mid-board: the time does not jump | all | NOT YET RUN | NOT YET RUN | PASS (7) |
 
 ## Headless Chrome run
 
@@ -39,6 +40,7 @@ Each check applies to every game unless the Games column says otherwise (B = Bri
 4. Shapes: a second finger during a drag is ignored by design (`src/input/shapes_logic.js`), so the piece is still dropped where the first finger lifts. The check expects that drop, the same as one finger. For B, P and F nothing from the drag is kept. A touch cancel keeps nothing in any game. Real system edge swipes cannot be tried.
 5. Line games: the branch line gets thicker; Bridges: an underline appears; Shapes: the piece returns and the status says why, with no board mark; Lamps: a ring on lamps that light each other, a frame, underline and outline on a wrong number, a hollow square on a cell nothing can light (the last two measured or seen on screen).
 6. Intermittent FAIL: in the full run Pearls at 360x640 scrolled 2px during a board drag. Two reruns of item 3 on the same build passed. The cause is not known, so the passes do not cancel the failure.
+7. Item 21 (added with "My results", 2027-01-02, Chrome 159, a local `npm run preview` build, emulated 390x844 and 360x640): one solve per game by touch with a Clear and an Undo after the first step; one record with the expected move count and 2 button presses, the status line and the Help list show it, and a reload keeps it. Seen to FAIL three ways (`--falsify --only 21` for the first two, a scratch edit for the third): the record never stored; one solution step left out; Clear counted as a move (17 moves where the solve took 16). App switch, a long idle gap and the hidden-page clock are covered by `test/stats.test.js` only, not by a browser.
 
 ## Deferred: needs a real phone (come back later)
 
