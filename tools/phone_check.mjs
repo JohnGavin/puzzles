@@ -7,7 +7,8 @@
 //
 // Each item and game gets PASS, FAIL or CANNOT-TELL. CANNOT-TELL covers both
 // "a headless browser cannot see this" and "the check could not run".
-// --falsify plants a fault for several items and demands that they stop passing.
+// --falsify plants a fault for several items and demands that they stop passing
+// (with --only, just those items).
 // Exit: 0 all PASS; 1 some FAIL (or a planted fault stayed green); 2 usage;
 // 3 no FAIL but something could not be told.
 
@@ -1081,6 +1082,45 @@ const checks = {
     if (weak) problems.push(`${weak} of ${borders} shared edges have no visible outline`);
     return verdict(problems, `floating piece ends ${Math.round(off.y - low)}px above the finger, faint preview, misfit returns, ${borders} shared edges outlined`);
   },
+
+  // Time and moves per solved board (docs/stats_plan.md): solve a board by touch,
+  // with a Clear and an Undo part-way, then find its record, the line in the
+  // status, and the row in Help.
+  async 21(game) {
+    await fresh(game);
+    const { b, steps } = await setUp();
+    // One committed move per drag or tap; a Bridges double bridge is two drags.
+    const expected = steps.reduce((n, step) => n + (game === 'bridges' ? step.count : 1), 0);
+    const todo = plantedSkip ? steps.slice(1) : steps;
+    for (let i = 0; i < todo.length; i++) {
+      await play(b, todo[i]);
+      if (i === 0) {
+        // Clear and Undo after the first step: two button presses, and no move.
+        await tapEl('#clear');
+        await tapEl('#undo');
+        await js('window.scrollTo(0, 0)');
+      }
+    }
+    const problems = [];
+    const st = await status();
+    const stored = await js("JSON.parse(localStorage.getItem('puzzles.stats.v1.results') ?? '[]')");
+    if (stored.length !== 1) return verdict([`${stored.length} records after one solve, expected 1`], '');
+    const [rec] = stored;
+    if (rec.game !== game) problems.push(`record is for "${rec.game}"`);
+    if (rec.moves !== expected) problems.push(`record has ${rec.moves} moves, the solve took ${expected}`);
+    if (rec.buttons !== 2) problems.push(`record has ${rec.buttons} button presses, expected 2 (Clear, Undo)`);
+    if (!(rec.ms > 0 && rec.ms < 600000)) problems.push(`record time ${rec.ms} ms is not plausible`);
+    if (!/First solve of this board/.test(st.text) || !new RegExp(`${expected} moves?\\.`).test(st.text)) problems.push(`status does not give time and moves: "${st.text}"`);
+    await tapEl('#help-open');
+    const help = await js("document.querySelector('#help-body').textContent");
+    if (!/Board 1: first solve .*solved 1 time\./.test(help)) problems.push('My results in Help has no row for the board');
+    await tapEl('#help-close');
+    // A reload keeps the record.
+    await reload();
+    const kept = await js("JSON.parse(localStorage.getItem('puzzles.stats.v1.results') ?? '[]').length");
+    if (kept !== 1) problems.push(`${kept} records after a reload`);
+    return verdict(problems, `solved by touch in ${expected} moves; one record with ${expected} moves and 2 button presses (Clear and Undo are not moves), shown in the status line and in Help, kept over a reload`);
+  },
 };
 
 // Lamps item 7: the three wrong positions, each looked for on screen as a shape.
@@ -1212,6 +1252,8 @@ const FAULTS = [
   { item: 8, game: 'lamps', what: 'one solution step left out', arm: () => (plantedSkip = true) },
   { item: 16, game: 'lamps', what: 'dark walls painted the background colour', arm: inPage("document.head.insertAdjacentHTML('beforeend', '<style>:root{--wall:#16181c !important}</style>')") },
   { item: 17, game: 'bridges', what: 'the Size list loses its name', arm: inPage("document.querySelector('#size').parentElement.querySelector('.name').remove()") },
+  { item: 21, game: 'pearls', what: 'the record is never stored', arm: inPage("const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (k === 'puzzles.stats.v1.results') return undefined; return put.call(this, k, v); }") },
+  { item: 21, game: 'bridges', what: 'one solution step left out', arm: () => (plantedSkip = true) },
 ];
 
 async function runCheck(item, game) {
@@ -1231,7 +1273,7 @@ async function main() {
   console.log(`${(await send('Browser.getVersion')).product} against ${opts.url}`);
   if (opts.falsify) {
     let stayedGreen = 0;
-    for (const fault of FAULTS) {
+    for (const fault of FAULTS.filter((f) => !opts.only || opts.only.includes(f.item))) {
       plant = null;
       plantedSkip = false;
       const clean = await runCheck(fault.item, fault.game);
