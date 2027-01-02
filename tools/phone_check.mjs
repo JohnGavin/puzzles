@@ -1268,6 +1268,13 @@ async function runCheck(item, game) {
 }
 
 async function main() {
+  if (opts.falsify && opts.only) {
+    const unplanted = opts.only.filter((n) => !FAULTS.some((f) => f.item === n));
+    if (unplanted.length) {
+      console.error(`--falsify: no planted fault for item ${unplanted.join(', ')} (items with one: ${[...new Set(FAULTS.map((f) => f.item))].join(', ')})`);
+      return 2;
+    }
+  }
   if (opts.shots) await mkdir(opts.shots, { recursive: true });
   await launch();
   console.log(`${(await send('Browser.getVersion')).product} against ${opts.url}`);
